@@ -140,6 +140,25 @@ class NextUnitSailingTest {
         }
     }
 
+    /**
+     * A new turn's player flag is set before the turn report, iterator reset,
+     * and active-unit selection have completed. Do not treat a temporarily
+     * null selection as "no units left to move".
+     */
+    private void awaitActiveColonist() throws InterruptedException {
+        final long deadline = System.currentTimeMillis() + 60_000;
+        while (true) {
+            final Unit selected = active();
+            if (selected != null && selected != ship
+                && selected.isCandidateForNextActiveUnit()) return;
+            if (System.currentTimeMillis() > deadline) {
+                fail("no colonist selected after our turn began; active=" + selected
+                    + ", ship at sea=" + ship.isAtSea() + "\n" + FirstTurn.machine());
+            }
+            Thread.sleep(20);
+        }
+    }
+
     /** Wait for the ship to reach the high seas, then for the selection to settle. */
     private void awaitShipAtSea() throws InterruptedException {
         final long deadline = System.currentTimeMillis() + 20_000;
@@ -154,6 +173,7 @@ class NextUnitSailingTest {
     @Timeout(240)
     void theLastUnitDoneSailsTheShipButDoesNotSelectIt() throws Exception {
         endTurnAndWait();
+        awaitActiveColonist();
         assertTrue(ship.hasTile(), "the ship waits for the goto orders");
         sentryTheRest();
         awaitShipAtSea();

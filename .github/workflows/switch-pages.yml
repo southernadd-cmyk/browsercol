@@ -1,0 +1,50 @@
+name: Switch fork Pages
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'southernadd-cmyk/browsercol'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Engine tests
+        run: ./dev.sh -C engine gradle --console=plain test
+      - name: Build
+        run: ./dev.sh ./build.sh -Prelease
+      - name: UI checks
+        run: ./dev.sh -C ui pnpm exec vp check
+      - name: UI tests
+        run: ./dev.sh -C ui pnpm exec vp test
+      - name: Browser play
+        run: DEV_VARIANT=web ./dev.sh node ui/scripts/play.ts
+      - name: Browser saves
+        run: DEV_VARIANT=web ./dev.sh node ui/scripts/saves.ts
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          path: dist
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment
+      - name: Verify game responds
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: curl -fsS --retry 5 --retry-all-errors "${PAGE_URL%/}/play/" | grep -qi '<script'

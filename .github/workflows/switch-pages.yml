@@ -2,6 +2,8 @@ name: Switch fork Pages
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,14 +27,14 @@ jobs:
       - name: Browser saves
         run: DEV_VARIANT=web ./dev.sh node ui/scripts/saves.ts
       - name: Build release for deployment
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.repository == 'southernadd-cmyk/browsercol' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: ./dev.sh ./build.sh -Prelease
       - uses: actions/upload-pages-artifact@v5
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.repository == 'southernadd-cmyk/browsercol' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: dist
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.repository == 'southernadd-cmyk/browsercol' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     permissions:

@@ -1360,6 +1360,11 @@ async function play(page: Page, url: string) {
         menubar: [m.left, m.right, m.top, m.bottom],
         canvas: [c.left, c.right, c.top, c.bottom],
         side: [s.left, s.right],
+        host: [
+          document.querySelector<HTMLElement>('#map')!.clientWidth,
+          document.querySelector<HTMLElement>('#map')!.clientHeight,
+        ],
+        viewport: window.fcView!().viewport,
         window: [innerWidth, innerHeight],
       };
     };
@@ -1367,9 +1372,17 @@ async function play(page: Page, url: string) {
       const c = document.querySelector('#map canvas')!.getBoundingClientRect();
       const s = document.querySelector('#side')!.getBoundingClientRect();
       const m = document.querySelector('.menubar')!.getBoundingClientRect();
+      const host = document.querySelector<HTMLElement>('#map')!;
+      const [vw, vh] = window.fcView!().viewport;
       const bar = m.top === 0 && m.height > 0 && m.left === 0 && m.right === innerWidth;
+      // Wait for ResizeObserver to update both the canvas and view. A canvas still at the old,
+      // narrower size fits to the left of the side panel, but is not yet the right edge of the map.
       return (
         bar &&
+        c.width === host.clientWidth &&
+        c.height === host.clientHeight &&
+        vw === host.clientWidth &&
+        vh === host.clientHeight &&
         c.left === 0 &&
         c.right <= s.left &&
         s.right === innerWidth &&

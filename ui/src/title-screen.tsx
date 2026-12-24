@@ -3,7 +3,7 @@
 // (start-screen.tsx), Continue plays the newest save, Load Game opens the saves, Options is Preferences, and Quit
 // closes the tab where the browser lets a page do that. Hooks for tests and the browser scripts: [data-new-game],
 // [data-continue], [data-open-saves], [data-title-options] and [data-quit].
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { SourceLinks, CreditsDialog } from './credits';
 import { HomeScreenHint, IosSavesWarning } from './ios-notes';
 import { OpenDialog, OpenFile } from './save-picker';
@@ -11,6 +11,8 @@ import { isBackgroundSave, type SaveMeta } from './saves';
 import { useCoverage } from './coverage';
 import { TitleBackdrop } from './title-backdrop';
 import './title-screen.css';
+import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
+import './switch-setup.css';
 
 /** What Quit does: close the tab. A browser closes only a tab a script opened, so the page may stay. */
 function closeTab(): boolean {
@@ -28,9 +30,11 @@ export function TitleScreen({
   preferences,
   chosen,
   quit = closeTab,
+  switchAccess,
 }: {
   /** Go to the start screen to set up a new game. */
   newGame: () => void;
+  switchAccess?: SwitchAccess;
   /** The saved games, newest first: the first is the one Continue plays. */
   saves?: SaveMeta[];
   /** Play a saved game. */
@@ -61,6 +65,41 @@ export function TitleScreen({
   const newest = saves[0];
   // Load Game opens the saves; with none, the file chooser straight away.
   const load = saves.length > 0 ? () => setSavesShown(true) : openFile;
+  const context: SwitchContext = {
+    key: 'title',
+    blocked: false,
+    actions: [
+      { id: 'new', label: 'New game', enabled: true, run: choose(newGame) },
+      { id: 'quit', label: 'Quit', enabled: true, run: () => setStayed(!quit()) },
+    ],
+  };
+  const switchContext = useRef(context);
+  useLayoutEffect(() => {
+    switchContext.current = context;
+  });
+  if (switchAccess?.enabled) {
+    return (
+      <div className="start title-screen" data-testid="title">
+        <TitleBackdrop />
+        <div className="switch-setup-window">
+          <SwitchPanel
+            context={context}
+            readContext={() => switchContext.current}
+            access={switchAccess}
+            close={() => switchAccess.setEnabled(false)}
+          >
+            <div className="switch-setup-info">
+              <h1>BrowserCol</h1>
+              <p>
+                Start a new game with switch controls. For saved games and preferences, use standard controls for now.
+              </p>
+              {stayed && <p>The browser keeps this tab open: close the tab to quit.</p>}
+            </div>
+          </SwitchPanel>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="start title-screen" data-testid="title">
       <TitleBackdrop heading />
@@ -86,6 +125,11 @@ export function TitleScreen({
           {preferences && (
             <button type="button" data-title-options onClick={choose(() => setPrefsShown(true))}>
               Options
+            </button>
+          )}
+          {switchAccess && (
+            <button type="button" data-title-switch onClick={() => switchAccess.setEnabled(true)}>
+              Switch controls
             </button>
           )}
           <button type="button" data-quit onClick={() => setStayed(!quit())}>

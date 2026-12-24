@@ -27,6 +27,8 @@ import { ReportContext, ReportPanel, startColopediaAt, type ReportActions } from
 import { levelFile, loadDefaults, readLevelFile, saveDefaults } from './start-options';
 import { ADVANTAGES, MAPS, type Advantages, type StartChoice, type StartOptions } from './start';
 import { TitleBackdrop } from './title-backdrop';
+import { SwitchSetup } from './switch-setup';
+import type { SwitchAccess } from './switch-panel';
 import type { ReportView } from './webgui';
 import { coverageHitMethod, useCoverage } from './coverage';
 import './start-window.css';
@@ -263,8 +265,10 @@ export function StartScreen({
   art = () => null,
   sound,
   chosen: gameChosen,
+  switchAccess,
 }: {
   options: StartOptions;
+  switchAccess?: SwitchAccess;
   start: (choice: StartChoice) => void;
   /**
    * The ruleset the options are of, and a way to another one (the screen is drawn afresh: its options differ). The
@@ -494,6 +498,99 @@ export function StartScreen({
         ]
       : []),
   ];
+  const startGame = () => {
+    gameChosen?.();
+    saveDefaults('game', gameEdits);
+    saveDefaults('map', mapEdits);
+    start({
+      nation,
+      difficulty,
+      options: { ...mapEdits, ...gameEdits, ...levelEdits },
+      advantages,
+      nationType: advantages === 'SELECTABLE' && nationType ? nationType : undefined,
+      colors,
+      unavailable: removed.filter((id) => id !== nation),
+      importMap: mapFiles[IMPORT_FILE],
+      builtInMap: MAPS.find((m) => m.id === builtInMap)?.url,
+    });
+  };
+  const changeDifficulty = (id: string) => {
+    setDifficulty(id);
+    // Another level has other values: what was changed in the one before does not carry over.
+    setLevelEdits({});
+  };
+  const setRules =
+    changeRules &&
+    ((r: string) =>
+      changeRules(r, {
+        tab,
+        nation,
+        advantages,
+        nationType,
+        colors,
+        removed,
+        offered: nationIds,
+        difficulty,
+        levelEdits,
+        gameEdits,
+        mapEdits,
+        mapFiles,
+        map: builtInMap,
+      }));
+  if (switchAccess?.enabled) {
+    return (
+      <div className="start setup-screen" data-testid="start">
+        <TitleBackdrop />
+        <SwitchSetup
+          access={switchAccess}
+          options={options}
+          nation={nation}
+          difficulty={difficulty}
+          map={builtInMap}
+          importName={mapFiles[IMPORT_FILE]?.name}
+          customCount={count(levelEdits) + count(gameEdits) + count(mapEdits)}
+          advantages={advantages}
+          nationType={nationType}
+          removed={removed}
+          rules={rules}
+          sound={sound}
+          bonus={
+            bonus && (
+              <div>
+                {bonus.modifiers.length > 0 ? (
+                  <ul>
+                    {bonus.modifiers.map((m) => (
+                      <li key={m}>{m}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No national advantages.</p>
+                )}
+                {bonus.units.length > 0 && <p>Starting units: {bonus.units.join(', ')}</p>}
+              </div>
+            )
+          }
+          setNation={setNation}
+          setDifficulty={changeDifficulty}
+          setMap={(id) => {
+            setBuiltInMap(id);
+            setMapFiles((files) => {
+              const { [IMPORT_FILE]: _, ...rest } = files;
+              return rest;
+            });
+          }}
+          setAdvantages={setAdvantages}
+          setNationType={setNationType}
+          toggleRival={(id) =>
+            setRemoved((previous) => (previous.includes(id) ? previous.filter((r) => r !== id) : [...previous, id]))
+          }
+          changeRules={setRules}
+          start={startGame}
+          back={back}
+        />
+      </div>
+    );
+  }
   return (
     <div className="start setup-screen" data-testid="start">
       <TitleBackdrop />
@@ -501,20 +598,7 @@ export function StartScreen({
         className="start-window new-game"
         onSubmit={(e) => {
           e.preventDefault();
-          gameChosen?.();
-          saveDefaults('game', gameEdits);
-          saveDefaults('map', mapEdits);
-          start({
-            nation,
-            difficulty,
-            options: { ...mapEdits, ...gameEdits, ...levelEdits },
-            advantages,
-            nationType: advantages === 'SELECTABLE' && nationType ? nationType : undefined,
-            colors,
-            unavailable: removed.filter((id) => id !== nation),
-            importMap: mapFiles[IMPORT_FILE],
-            builtInMap: MAPS.find((m) => m.id === builtInMap)?.url,
-          });
+          startGame();
         }}
       >
         <h1>New Game</h1>
@@ -620,23 +704,7 @@ export function StartScreen({
                         data-rules
                         aria-label="Rules"
                         value={rules}
-                        onChange={(r) =>
-                          changeRules(r, {
-                            tab,
-                            nation,
-                            advantages,
-                            nationType,
-                            colors,
-                            removed,
-                            offered: nationIds,
-                            difficulty,
-                            levelEdits,
-                            gameEdits,
-                            mapEdits,
-                            mapFiles,
-                            map: builtInMap,
-                          })
-                        }
+                        onChange={(r) => setRules?.(r)}
                         choices={options.rulesets.map((r) => ({
                           value: r,
                           label: r === 'classic' ? 'Classic' : r === 'freecol' ? 'FreeCol' : r,
@@ -653,11 +721,7 @@ export function StartScreen({
                   data-difficulty
                   aria-label="Difficulty"
                   value={difficulty}
-                  onChange={(id) => {
-                    setDifficulty(id);
-                    // Another level has other values: what was changed in the one before does not carry over.
-                    setLevelEdits({});
-                  }}
+                  onChange={changeDifficulty}
                   choices={levels.map((l) => ({ value: l.id, label: l.name }))}
                 />
                 <span>Map</span>
@@ -679,6 +743,11 @@ export function StartScreen({
             {back && (
               <button type="button" className="start-back" data-back onClick={back}>
                 Back
+              </button>
+            )}
+            {switchAccess && (
+              <button type="button" data-switch-setup-enable onClick={() => switchAccess.setEnabled(true)}>
+                Switch controls
               </button>
             )}
             {sound && <SoundToggles sound={sound} />}

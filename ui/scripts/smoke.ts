@@ -72,6 +72,51 @@ async function startFromScreen(page: Page, nation?: string, level?: string, edit
   await page.click('[data-start]');
 }
 
+/** Start a non-default career using the real switch controller and start screen, not synthetic form clicks. */
+async function switchSetup(page: Page) {
+  await page.bringToFront();
+  await page.click('[data-title-switch]', { timeout: 60000 });
+  // Standalone starts in automatic mode; wait for the mode choice and select with one switch.
+  await page.waitForSelector('[data-switch-action="mode"][data-scan-highlight="true"]', { timeout: 20000 });
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.switch-panel[data-switch-mode="manual"]');
+
+  const choose = async (id: string) => {
+    const button = page.locator(`.switch-panel [data-switch-action="${id}"]`);
+    await button.waitFor();
+    for (let i = 0; i < 20 && (await button.getAttribute('data-scan-highlight')) !== 'true'; i++) {
+      await page.keyboard.press('Space');
+      // Keyboard events are delivered to the document and React paints the new highlight.
+      await page.waitForTimeout(50);
+    }
+    if ((await button.getAttribute('data-scan-highlight')) !== 'true') throw new Error(`could not scan to ${id}`);
+    await page.keyboard.press('Enter');
+  };
+  await choose('new');
+  await page.waitForSelector('[data-switch-setup-page="main"]');
+  await choose('nation');
+  await choose('model.nation.french');
+  await page.waitForSelector('[data-switch-setup-page="main"]');
+  await choose('difficulty');
+  await choose('model.difficulty.easy');
+  await page.waitForSelector('[data-switch-setup-page="main"]');
+  // A portrait phone can see the core setup without having to scroll.
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fits = await page
+    .locator('.switch-setup-window')
+    .evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
+  if (!fits) throw new Error('switch setup overflowed at 390x844');
+  if (viewport) await page.setViewportSize(viewport);
+  await choose('review');
+  await page.waitForSelector('[data-switch-setup-page="confirm"]');
+  // Enter at the neutral stop cannot start the game.
+  await page.keyboard.press('Enter');
+  if (!(await page.locator('[data-switch-setup-page="confirm"]').isVisible()))
+    throw new Error('neutral Enter started the game');
+  await choose('start');
+}
+
 let failed = false;
 for (const name of browsers) {
   const browser = await launchBrowser(name);
@@ -129,6 +174,25 @@ for (const name of browsers) {
       } catch (ex) {
         nations.push(`${nation} FAILED (${await diagnose(ex)})`);
       }
+    }
+  }
+  let accessibleSetup = 'switch setup ok';
+  if (screen) {
+    const accessible = await browser.newPage();
+    await answerDialogs(accessible);
+    try {
+      await accessible.goto(`${server.url}?autoplay=0`);
+      await switchSetup(accessible);
+      const r = await waitForResult(accessible, startTimeout);
+      if (r.status === 'finished')
+        await accessible.waitForSelector('.switch-panel[data-switch-mode="manual"]', { timeout: 30000 });
+      const sent = r.choice ? JSON.parse(r.choice) : {};
+      if (r.status !== 'finished' || r.nation !== 'model.nation.french' || sent.difficulty !== 'model.difficulty.easy')
+        accessibleSetup = `switch setup FAILED (${r.status}, player ${r.nation}, sent ${r.choice})`;
+    } catch (ex) {
+      accessibleSetup = `switch setup FAILED (${await diagnose(ex)})`;
+    } finally {
+      await accessible.close();
     }
   }
   // FreeCol's language option (#151): German strings on the start screen and from the client Engine.
@@ -229,6 +293,7 @@ for (const name of browsers) {
     fetches === 1 &&
     unheard.length === 0 &&
     nations.every((n) => n.endsWith(' ok')) &&
+    accessibleSetup.endsWith(' ok') &&
     language.endsWith(' ok') &&
     british.endsWith(' ok') &&
     colopedia.endsWith(' ok') &&
@@ -239,7 +304,9 @@ for (const name of browsers) {
       `${result.rounds?.length ?? 0} rounds, turn ${result.turn ?? '-'}, renderer ${result.renderer ?? '-'}, ` +
       `data fetched ${fetches}x, ` +
       `sounds ${unheard.length ? 'MISSING ' + unheard.join(' ') : 'ok'} (${audio.size} files), ` +
-      (screen ? `start screen: ${nations.join(', ')}, ${language}, ${british}, ${colopedia}, ${landing}, ` : '') +
+      (screen
+        ? `start screen: ${nations.join(', ')}, ${accessibleSetup}, ${language}, ${british}, ${colopedia}, ${landing}, `
+        : '') +
       `${((Date.now() - t) / 1000).toFixed(1)} s${errors.length ? ', page errors: ' + errors.join('; ') : ''}`,
   );
 }

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { BUILD } from './build';
 import { MAPS, startOptions, type StartChoice, type StartOptions } from './start';
 import fs from 'node:fs';
 import { StartScreen, type StartSetup } from './start-screen';
 import { chooseOption } from './select-test';
+import { useState } from 'react';
+import type { SwitchAccess } from './switch-panel';
+import { TitleScreen } from './title-screen';
 
 afterEach(cleanup);
 beforeEach(() => localStorage.clear());
@@ -605,4 +608,137 @@ test('the ? shows only where there is a choice of rule sets', () => {
     />,
   );
   expect(screen.queryByLabelText('What the rule sets change')).toBeNull();
+});
+
+function pressSwitch(code: 'Space' | 'Enter') {
+  fireEvent.keyDown(window, { code });
+  fireEvent.keyUp(window, { code });
+}
+function scanTo(name: string | RegExp) {
+  const target = screen.getByRole('button', { name });
+  for (let i = 0; i < 32 && target.dataset.scanHighlight !== 'true'; i++) pressSwitch('Space');
+  expect(target.dataset.scanHighlight, String(name)).toBe('true');
+  pressSwitch('Enter');
+}
+
+function SetupJourney({
+  started,
+  initialMode = 'manual',
+}: {
+  started: StartChoice[];
+  initialMode?: SwitchAccess['mode'];
+}) {
+  const [enabled, setEnabled] = useState(true);
+  const [mode, setMode] = useState(initialMode);
+  const [page, setPage] = useState<'title' | 'setup'>('title');
+  const [opened, setOpened] = useState(false);
+  const access: SwitchAccess = { enabled, setEnabled, mode, setMode };
+  return (
+    <>
+      {page === 'title' && (
+        <TitleScreen
+          newGame={() => {
+            setPage('setup');
+            setOpened(true);
+          }}
+          switchAccess={access}
+          quit={() => false}
+        />
+      )}
+      {opened && (
+        <div hidden={page !== 'setup'}>
+          <StartScreen
+            options={options}
+            switchAccess={page === 'setup' ? access : undefined}
+            back={() => setPage('title')}
+            start={(choice) => started.push(choice)}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+test('two switches can start a real setup from the title, change choices, return to title and start', () => {
+  const started: StartChoice[] = [];
+  render(<SetupJourney started={started} />);
+  pressSwitch('Enter');
+  expect(screen.getByTestId('title')).toBeTruthy();
+  scanTo('New game');
+  expect(screen.getByRole('region', { name: 'Switch controls' }).dataset.switchMode).toBe('manual');
+  expect(screen.queryByTestId('title')).toBeNull();
+  pressSwitch('Enter');
+  expect(started).toHaveLength(0);
+  scanTo('Nation: Dutch');
+  scanTo('French: Cooperation');
+  scanTo('Back to title');
+  expect(screen.getAllByRole('region', { name: 'Switch controls' })).toHaveLength(1);
+  scanTo('New game');
+  expect(screen.getByRole('button', { name: 'Nation: French' })).toBeTruthy();
+  scanTo('Difficulty: Medium');
+  scanTo('Easy');
+  scanTo('Map: Generated');
+  scanTo('More choices');
+  const target = document.querySelector<HTMLElement>('[data-switch-setup-page="map"] .switch-choices button')!;
+  expect(target.textContent).not.toMatch(/Generated/);
+  scanTo(target.textContent!);
+  scanTo('More game options');
+  scanTo(/Other nations:/);
+  scanTo('Inca: included');
+  scanTo('Back');
+  scanTo(/National advantages:/);
+  scanTo('Fixed');
+  scanTo('Back');
+  scanTo('Review and start');
+  expect(screen.getByRole('heading', { name: 'Review your new game' })).toBeTruthy();
+  pressSwitch('Enter');
+  expect(started).toHaveLength(0);
+  scanTo('Start game');
+  expect(started).toHaveLength(1);
+  expect(started[0]).toMatchObject({
+    nation: 'model.nation.french',
+    difficulty: 'model.difficulty.easy',
+    advantages: 'FIXED',
+    unavailable: ['model.nation.inca'],
+    builtInMap: MAPS[3].url,
+  });
+});
+
+test('one switch starts neutral and starts a default game via title and review', () => {
+  vi.useFakeTimers();
+  try {
+    const started: StartChoice[] = [];
+    render(<SetupJourney started={started} initialMode="auto" />);
+    const selectFirst = () => {
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      pressSwitch('Enter');
+    };
+    pressSwitch('Enter');
+    expect(screen.getByTestId('title')).toBeTruthy();
+    selectFirst(); // New game
+    expect(screen.getByTestId('start')).toBeTruthy();
+    selectFirst(); // Review and start
+    expect(screen.getByRole('heading', { name: 'Review your new game' })).toBeTruthy();
+    pressSwitch('Enter');
+    expect(started).toHaveLength(0);
+    selectFirst(); // Start game
+    expect(started[0]).toMatchObject({ nation: 'model.nation.dutch', difficulty: 'model.difficulty.medium' });
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+test('standard controls remain available and keep the wizard choices', () => {
+  const started: StartChoice[] = [];
+  render(<SetupJourney started={started} />);
+  scanTo('New game');
+  scanTo('Nation: Dutch');
+  scanTo('French: Cooperation');
+  scanTo('Switch controls off');
+  expect(document.querySelector<HTMLInputElement>('[data-nation="model.nation.french"]')?.checked).toBe(true);
+  fireEvent.click(screen.getByText('Start game'));
+  expect(started[0].nation).toBe('model.nation.french');
 });

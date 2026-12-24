@@ -154,7 +154,7 @@ import {
 } from './saves';
 import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
-import { SwitchPanel, type SwitchContext } from './switch-panel';
+import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
 import { MinimapPanel } from './minimap-panel';
 import { MapOrders, hasTouch } from './map-orders';
@@ -870,6 +870,21 @@ addEventListener(
 /** Whether the client Engine has loaded, so the menus' game commands work. */
 let menuReady = false;
 let switchMode = hubParent() !== null;
+let standaloneScanMode: SwitchAccess['mode'] = 'auto';
+function switchAccess(draw: () => void): SwitchAccess {
+  return {
+    enabled: switchMode,
+    setEnabled: (enabled) => {
+      switchMode = enabled;
+      draw();
+    },
+    mode: standaloneScanMode,
+    setMode: (mode) => {
+      standaloneScanMode = mode;
+      draw();
+    },
+  };
+}
 /** DeclareIndependenceAction: the player is colonial, so not a rebel, independent or retired, and it is their turn. */
 const canDeclare = () => !lastMap || (lastMap.colonial && lastMap.ourTurn);
 /** EuropeAction: the player has a Europe, which independence removes. */
@@ -1382,6 +1397,7 @@ function renderSide() {
             createPortal(
               <SwitchPanel
                 context={switchContext()}
+                access={switchAccess(renderSide)}
                 readContext={switchContext}
                 close={() => {
                   switchMode = false;
@@ -1944,6 +1960,7 @@ async function chooseGame(
           <TooltipLayer />
           {page === 'title' && (
             <TitleScreen
+              switchAccess={switchAccess(draw)}
               newGame={() => {
                 page = 'setup';
                 setupOpened = true;
@@ -1974,6 +1991,7 @@ async function chooseGame(
           {setupOpened && (
             <div hidden={page !== 'setup'}>
               <StartScreen
+                switchAccess={page === 'setup' ? switchAccess(draw) : undefined}
                 key={rules}
                 back={() => {
                   page = 'title';

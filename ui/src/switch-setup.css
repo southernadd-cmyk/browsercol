@@ -1,0 +1,44 @@
+@layer components {
+  .switch-setup-window {
+    position: relative;
+    width: min(54rem, calc(100% - var(--space-6)));
+    max-height: calc(100% - var(--space-6));
+    overflow-y: auto;
+    border: var(--border-thick) solid var(--line);
+    box-shadow: var(--shadow-window);
+  }
+  .switch-setup-window .switch-panel {
+    border: 0;
+    gap: var(--space-4);
+  }
+  .switch-setup-info h1 {
+    margin: 0;
+    font-family: var(--font-title);
+    font-size: 1.35em;
+  }
+  .switch-setup-info p,
+  .switch-setup-info ul {
+    margin: var(--space-2) 0;
+  }
+  .switch-setup-summary {
+    font-weight: bold;
+  }
+  .switch-setup-window .switch-choices {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    gap: var(--space-4);
+  }
+  .switch-setup-window .switch-panel button {
+    min-height: var(--touch-target);
+    overflow-wrap: anywhere;
+  }
+  @media (max-height: 480px) and (min-width: 600px) {
+    .switch-setup-window .switch-choices {
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: var(--space-2);
+    }
+    .switch-setup-window .switch-panel {
+      padding: var(--space-3);
+      gap: var(--space-2);
+    }
+  }
+}

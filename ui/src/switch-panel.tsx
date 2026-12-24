@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { hubParent, initialSwitchPreferences, subscribeSwitchPreferences } from './switch-preferences';
 import { speakSwitchLabel } from './switch-speech';
 import { attachSwitchInput } from './switchInput';
@@ -18,10 +18,20 @@ export type SwitchContext = {
   actions: readonly SwitchAction[];
 };
 
+// The standalone choice lives across the title, setup and game. Hub settings still win in an embed.
+export type SwitchAccess = {
+  enabled: boolean;
+  setEnabled: (enabled: boolean) => void;
+  mode: ScanMode;
+  setMode: (mode: ScanMode) => void;
+};
+
 type Props = {
   context: SwitchContext;
   readContext: () => SwitchContext;
   close: () => void;
+  access?: SwitchAccess;
+  children?: ReactNode;
 };
 
 // A context key includes the current game turn and unit, as well as the enabled action set.
@@ -29,11 +39,11 @@ function signature(context: SwitchContext) {
   return JSON.stringify([context.key, context.blocked, context.actions.map((a) => [a.id, a.enabled])]);
 }
 
-export function SwitchPanel({ context, readContext, close }: Props) {
+export function SwitchPanel({ context, readContext, close, access, children }: Props) {
   const [prefs, setPrefs] = useState(() => initialSwitchPreferences());
   const [localMode, setMode] = useState<ScanMode>('auto');
   const hosted = hubParent() !== null;
-  const mode: ScanMode = hosted ? (prefs.autoScan ? 'auto' : 'manual') : localMode;
+  const mode: ScanMode = hosted ? (prefs.autoScan ? 'auto' : 'manual') : (access?.mode ?? localMode);
   const [state, setState] = useState(() => createScanner('auto', 0));
   const key = signature(context);
   const choices = [
@@ -45,7 +55,7 @@ export function SwitchPanel({ context, readContext, close }: Props) {
             id: 'mode',
             label: mode === 'auto' ? 'Use two switches' : 'Use one switch',
             enabled: true,
-            run: () => setMode(mode === 'auto' ? 'manual' : 'auto'),
+            run: () => (access?.setMode ?? setMode)(mode === 'auto' ? 'manual' : 'auto'),
           },
         ]),
     { id: 'exit', label: 'Switch controls off', enabled: true, run: close },
@@ -145,11 +155,13 @@ export function SwitchPanel({ context, readContext, close }: Props) {
         </span>
         <span role="status">{status}</span>
       </div>
+      {children}
       <div className="switch-choices">
         {choices.map((action) => (
           <button
             type="button"
             key={action.id}
+            data-switch-action={action.id}
             disabled={context.blocked || !action.enabled}
             data-scan-highlight={highlighted === action.id || undefined}
             onClick={() => choose(action)}

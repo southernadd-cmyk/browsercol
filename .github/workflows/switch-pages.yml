@@ -15,7 +15,7 @@ jobs:
       - name: Engine tests
         run: ./dev.sh -C engine gradle --console=plain test
       - name: Build
-        run: ./dev.sh ./build.sh -Prelease
+        run: ./dev.sh ./build.sh
       - name: UI checks
         run: ./dev.sh -C ui pnpm exec vp check
       - name: UI tests
@@ -24,6 +24,9 @@ jobs:
         run: DEV_VARIANT=web ./dev.sh node ui/scripts/play.ts
       - name: Browser saves
         run: DEV_VARIANT=web ./dev.sh node ui/scripts/saves.ts
+      - name: Build release for deployment
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: ./dev.sh ./build.sh -Prelease
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:

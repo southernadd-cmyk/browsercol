@@ -13,6 +13,7 @@
 // button first. The colony and Europe panels put their list groups in front
 // of their buttons (switch-scan-panels.ts): assigning colonists and moving
 // cargo by picking from lists, where a pointer would drag.
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { inTextField } from './accelerators';
 import type { Command } from './input';
@@ -170,8 +171,12 @@ export function installSwitchScan(deps: SwitchScanDeps): () => void {
     }
     const items = scanner.level();
     const at = Math.max(0, items.indexOf(scanner.current() as ScanNode));
-    root.render(
-      <SwitchScanBar path={scanner.path()} items={items} at={at} intervalMs={settings.intervalMs} paused={paused} />,
+    // Drawn at once, not when React gets round to it: the bar is what the
+    // player times the press by, so it must never lag the highlight.
+    flushSync(() =>
+      root.render(
+        <SwitchScanBar path={scanner.path()} items={items} at={at} intervalMs={settings.intervalMs} paused={paused} />,
+      ),
     );
     markControl();
   }
@@ -236,7 +241,16 @@ export function installSwitchScan(deps: SwitchScanDeps): () => void {
   }
 
   function pick() {
+    const highlighted = scanner.current()?.id;
     refresh();
+    // The menu changed under the press (a dialog opened, the highlighted
+    // choice went): the press was timed for what was shown, so it picks
+    // nothing and the scan goes on from what is shown now.
+    if (scanner.current()?.id !== highlighted) {
+      render();
+      schedule();
+      return;
+    }
     const node = scanner.select();
     if (!node) {
       render();

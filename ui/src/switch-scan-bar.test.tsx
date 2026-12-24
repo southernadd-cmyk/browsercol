@@ -89,7 +89,10 @@ describe('installSwitchScan', () => {
     document.body.append(box);
     let picked = '';
     box.addEventListener('click', (e) => (picked = (e.target as HTMLElement).textContent ?? ''));
-    press(); // the highlight is already on OK, the default
+    press(); // the dialog appeared under the highlight: that press picks nothing
+    expect(picked).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('OK');
+    press(); // now the highlight is on OK, the default
     expect(picked).toBe('OK');
     stop();
   });
@@ -108,7 +111,9 @@ describe('installSwitchScan', () => {
     box.className = 'modal';
     box.innerHTML = '<section role="dialog" data-kind="colony"><button data-enter>OK</button></section>';
     document.body.append(box);
-    press(); // refresh reads the panel: its lists come first
+    press(); // the panel appeared under the highlight: that press picks nothing
+    expect(screen.getByRole('status').textContent).toBe('Assign colonists');
+    press(); // its lists come before its buttons
     expect(screen.getByRole('status').textContent).toBe('Work in the Town Hall');
     press();
     expect(moved).toEqual(['work']);

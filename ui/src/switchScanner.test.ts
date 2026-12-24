@@ -31,3 +31,25 @@ describe('switch scanner', () => {
     expect(scan(createScanner('manual', 0), { type: 'space' }).state.index).toBe(-1);
   });
 });
+
+describe('hub scanner preferences', () => {
+  it('does not brake if the hub disabled Space Brake', () => {
+    const start = createScanner('auto', 2, { spaceBrake: false, parking: 'off', loopsBeforeParking: 2 });
+    const first = scan(start, { type: 'tick' }).state;
+    expect(scan(first, { type: 'space' }).state).toBe(first);
+  });
+  it('parks after a selected choice or the configured number of completed loops and resumes neutrally', () => {
+    const chosen = createScanner('auto', 1, { spaceBrake: true, parking: 'chosen', loopsBeforeParking: 2 });
+    const selected = scan(scan(chosen, { type: 'tick' }).state, { type: 'enter' });
+    expect(selected.selected).toBe(0);
+    expect(selected.state.parked).toBe(true);
+    expect(scan(selected.state, { type: 'enter' }).selected).toBeNull();
+    let loop = createScanner('auto', 1, { spaceBrake: true, parking: 'auto', loopsBeforeParking: 2 });
+    for (let i = 0; i < 3; i++) loop = scan(loop, { type: 'tick' }).state;
+    expect(loop.parked).toBe(false);
+    loop = scan(loop, { type: 'tick' }).state;
+    expect(loop).toMatchObject({ parked: true, index: -1 });
+    expect(scan(loop, { type: 'tick' }).state).toBe(loop);
+    expect(scan(loop, { type: 'enter' }).state).toMatchObject({ parked: false, loops: 0, index: -1 });
+  });
+});

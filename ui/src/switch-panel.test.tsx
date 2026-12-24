@@ -114,3 +114,55 @@ describe('visible switch controls', () => {
     expect(screen.getByRole('status').textContent).toContain('Neutral');
   });
 });
+
+describe('the hosted switch panel', () => {
+  it('uses live hub mode, interval, display settings and rejects another window', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'parent')!;
+    const hub = {
+      location: { origin: window.location.origin, pathname: '/switch/' },
+      NarbeScanManager: { getSettings: () => ({ autoScan: false, scanInterval: 3000 }) },
+      NarbeVoiceManager: { getSettings: () => ({ ttsEnabled: false }) },
+      postMessage: vi.fn(),
+    };
+    Object.defineProperty(window, 'parent', { configurable: true, value: hub });
+    try {
+      const { run, unmount } = setup();
+      const panel = screen.getByRole('region', { name: 'Switch controls' });
+      expect(panel.dataset.switchMode).toBe('manual');
+      expect(screen.queryByRole('button', { name: 'Use one switch' })).toBeNull();
+      expect(hub.postMessage).toHaveBeenCalledTimes(3);
+      const send = (source: unknown, type: string, settings: unknown) => {
+        act(() => {
+          window.dispatchEvent(
+            Object.assign(new Event('message'), {
+              source,
+              origin: window.location.origin,
+              data: { type, settings },
+            }),
+          );
+        });
+      };
+      send({}, 'narbe-scan-settings-changed', { autoScan: true });
+      expect(panel.dataset.switchMode).toBe('manual');
+      send(hub, 'narbe-scan-settings-changed', { autoScan: true, scanInterval: 3000 });
+      send(hub, 'switch-hub-display-settings-changed', { largeText: true, highlight: 'pink', highContrast: true });
+      expect(panel.dataset.switchMode).toBe('auto');
+      expect(panel.dataset.switchLarge).toBe('true');
+      expect(panel.dataset.switchColour).toBe('pink');
+      expect(panel.dataset.switchContrast).toBe('true');
+      act(() => {
+        vi.advanceTimersByTime(2999);
+      });
+      expect(screen.getByRole('status').textContent).toContain('Neutral');
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.getByRole('button', { name: 'Next unit' }).dataset.scanHighlight).toBe('true');
+      press('Enter');
+      expect(run).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'parent', original);
+    }
+  });
+});

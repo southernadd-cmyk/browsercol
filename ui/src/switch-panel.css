@@ -7,6 +7,10 @@
     --switch-highlight: #ffdb45;
     --switch-highlight-ink: #121212;
     --switch-focus: #6ee7ff;
+    --switch-cyan: #6ee7ff;
+    --switch-white: #ffffff;
+    --switch-pink: #ff9ddd;
+    --switch-black: #000000;
     --switch-outline: 3px;
     --switch-target-width: 124px;
   }
@@ -43,6 +47,28 @@
     background: var(--switch-button);
     font: inherit;
     font-weight: bold;
+  }
+  .switch-panel[data-switch-colour='cyan'] {
+    --switch-highlight: var(--switch-cyan);
+  }
+  .switch-panel[data-switch-colour='white'] {
+    --switch-highlight: var(--switch-white);
+  }
+  .switch-panel[data-switch-colour='pink'] {
+    --switch-highlight: var(--switch-pink);
+  }
+  .switch-panel[data-switch-contrast='true'] {
+    --switch-bg: var(--switch-black);
+    --switch-ink: var(--switch-white);
+    --switch-line: var(--switch-white);
+    --switch-button: var(--switch-black);
+  }
+  .switch-panel[data-switch-large='true'] {
+    font-size: 20px;
+  }
+  .switch-panel[data-switch-reduced='true'] button {
+    transition: none;
+    animation: none;
   }
   .switch-panel button:disabled {
     opacity: 0.55;

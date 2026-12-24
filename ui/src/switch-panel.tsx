@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { hubParent, initialSwitchPreferences, subscribeSwitchPreferences } from './switch-preferences';
+import { speakSwitchLabel } from './switch-speech';
 import { attachSwitchInput } from './switchInput';
 import { createScanner, type ScanMode } from './switchScanner';
 import './switch-panel.css';
@@ -22,38 +24,44 @@ type Props = {
   close: () => void;
 };
 
-const interval = 2000;
-
 // A context key includes the current game turn and unit, as well as the enabled action set.
 function signature(context: SwitchContext) {
   return JSON.stringify([context.key, context.blocked, context.actions.map((a) => [a.id, a.enabled])]);
 }
 
 export function SwitchPanel({ context, readContext, close }: Props) {
-  const [mode, setMode] = useState<ScanMode>('auto');
+  const [prefs, setPrefs] = useState(() => initialSwitchPreferences());
+  const [localMode, setMode] = useState<ScanMode>('auto');
+  const hosted = hubParent() !== null;
+  const mode: ScanMode = hosted ? (prefs.autoScan ? 'auto' : 'manual') : localMode;
   const [state, setState] = useState(() => createScanner('auto', 0));
   const key = signature(context);
   const choices = [
     ...context.actions,
-    {
-      id: 'mode',
-      label: mode === 'auto' ? 'Use two switches' : 'Use one switch',
-      enabled: true,
-      run: () => setMode(mode === 'auto' ? 'manual' : 'auto'),
-    },
+    ...(hosted
+      ? []
+      : [
+          {
+            id: 'mode',
+            label: mode === 'auto' ? 'Use two switches' : 'Use one switch',
+            enabled: true,
+            run: () => setMode(mode === 'auto' ? 'manual' : 'auto'),
+          },
+        ]),
     { id: 'exit', label: 'Switch controls off', enabled: true, run: close },
   ];
   const enabled = context.blocked ? [] : choices.filter((a) => a.enabled);
   const current = useRef({ key, enabled, readContext, mode });
   const controller = useRef<ReturnType<typeof attachSwitchInput> | null>(null);
-  const initial = useRef(mode);
+  const initial = useRef({ mode, prefs });
+  useLayoutEffect(() => subscribeSwitchPreferences(initial.current.prefs, setPrefs), []);
   useLayoutEffect(() => {
     current.current = { key, enabled, readContext, mode };
   });
   useLayoutEffect(() => {
     const input = attachSwitchInput(
-      createScanner(initial.current, 0),
-      interval,
+      createScanner(initial.current.mode, 0, initial.current.prefs),
+      initial.current.prefs.scanInterval,
       (next, selected) => {
         const now = current.current;
         // React may not have committed a map/dialog update yet. Never run a stale choice.
@@ -69,16 +77,38 @@ export function SwitchPanel({ context, readContext, close }: Props) {
       () => !current.current.readContext().blocked,
     );
     controller.current = input;
+    input.configure(initial.current.prefs.scanInterval, initial.current.prefs.inputSensitivity);
     return () => {
       controller.current = null;
       input.dispose();
     };
   }, []);
   useLayoutEffect(() => {
-    controller.current?.dispatch({ type: 'mode', mode, count: current.current.enabled.length });
-  }, [key, mode]);
+    controller.current?.dispatch({
+      type: 'mode',
+      mode,
+      count: current.current.enabled.length,
+      options: { spaceBrake: prefs.spaceBrake, parking: prefs.parking, loopsBeforeParking: prefs.loopsBeforeParking },
+    });
+  }, [key, mode, prefs.spaceBrake, prefs.parking, prefs.loopsBeforeParking]);
+  useLayoutEffect(() => {
+    controller.current?.configure(prefs.scanInterval, prefs.inputSensitivity);
+  }, [prefs.scanInterval, prefs.inputSensitivity]);
 
   const highlighted = enabled[state.index]?.id;
+  const label = enabled[state.index]?.label;
+  useLayoutEffect(() => {
+    if (context.blocked || state.parked || !label || !prefs.ttsEnabled) return;
+    if (prefs.waitForSpeech) controller.current?.dispatch({ type: 'speech', active: true });
+    const cancel = speakSwitchLabel(label, prefs, () => {
+      controller.current?.dispatch({ type: 'speech', active: false });
+    });
+    return () => {
+      cancel();
+      controller.current?.dispatch({ type: 'speech', active: false });
+    };
+  }, [label, context.blocked, state.parked, prefs]);
+
   const status = context.blocked
     ? 'Dialog open. Map scanning paused; use the dialog controls.'
     : state.parked
@@ -95,10 +125,24 @@ export function SwitchPanel({ context, readContext, close }: Props) {
     }
   };
   return (
-    <section className="switch-panel" aria-label="Switch controls" data-switch-mode={mode}>
+    <section
+      className="switch-panel"
+      aria-label="Switch controls"
+      data-switch-mode={mode}
+      data-switch-contrast={prefs.highContrast || undefined}
+      data-switch-large={prefs.largeText || undefined}
+      data-switch-reduced={prefs.reducedMotion || undefined}
+      data-switch-colour={prefs.highlight}
+    >
       <div className="switch-caption">
         <strong>{mode === 'auto' ? 'One switch' : 'Two switches'}</strong>
-        <span>{mode === 'auto' ? 'Enter selects · Space brakes / resumes' : 'Space advances · Enter selects'}</span>
+        <span>
+          {mode === 'auto'
+            ? prefs.spaceBrake
+              ? 'Enter selects · Space brakes / resumes'
+              : 'Enter selects'
+            : 'Space advances · Enter selects'}
+        </span>
         <span role="status">{status}</span>
       </div>
       <div className="switch-choices">

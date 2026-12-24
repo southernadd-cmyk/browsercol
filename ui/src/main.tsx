@@ -155,6 +155,7 @@ import {
 import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchContext } from './switch-panel';
+import { hubParent } from './switch-preferences';
 import { MinimapPanel } from './minimap-panel';
 import { MapOrders, hasTouch } from './map-orders';
 import './rotate-notice.css';
@@ -868,7 +869,7 @@ addEventListener(
 );
 /** Whether the client Engine has loaded, so the menus' game commands work. */
 let menuReady = false;
-let switchMode = false;
+let switchMode = hubParent() !== null;
 /** DeclareIndependenceAction: the player is colonial, so not a rebel, independent or retired, and it is their turn. */
 const canDeclare = () => !lastMap || (lastMap.colonial && lastMap.ourTurn);
 /** EuropeAction: the player has a Europe, which independence removes. */
@@ -1377,6 +1378,7 @@ function renderSide() {
           )}
           {/* The info panel says to end the turn; with the map controls hidden, the banner says it instead. */}
           {switchMode &&
+            menuReady &&
             createPortal(
               <SwitchPanel
                 context={switchContext()}

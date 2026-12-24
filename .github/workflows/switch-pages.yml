@@ -1,0 +1,39 @@
+# Publishes this fork's switch-scanning build to GitHub Pages.
+# One-time setup: Settings > Pages > Source: "GitHub Actions".
+name: Switch Pages
+
+on:
+  push:
+    branches: [switch-scanning]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build dist/
+        run: ./dev.sh ./build.sh -Prelease
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -72,6 +72,18 @@ async function startFromScreen(page: Page, nation?: string, level?: string, edit
   await page.click('[data-start]');
 }
 
+async function chooseSwitch(page: Page, id: string) {
+  const button = page.locator(`.switch-panel [data-switch-action="${id}"]`);
+  await button.waitFor();
+  for (let i = 0; i < 20 && (await button.getAttribute('data-scan-highlight')) !== 'true'; i++) {
+    await page.keyboard.press('Space');
+    // Keyboard events are delivered to the document and React paints the new highlight.
+    await page.waitForTimeout(50);
+  }
+  if ((await button.getAttribute('data-scan-highlight')) !== 'true') throw new Error(`could not scan to ${id}`);
+  await page.keyboard.press('Enter');
+}
+
 /** Start a non-default career using the real switch controller and start screen, not synthetic form clicks. */
 async function switchSetup(page: Page) {
   await page.bringToFront();
@@ -81,24 +93,13 @@ async function switchSetup(page: Page) {
   await page.keyboard.press('Enter');
   await page.waitForSelector('.switch-panel[data-switch-mode="manual"]');
 
-  const choose = async (id: string) => {
-    const button = page.locator(`.switch-panel [data-switch-action="${id}"]`);
-    await button.waitFor();
-    for (let i = 0; i < 20 && (await button.getAttribute('data-scan-highlight')) !== 'true'; i++) {
-      await page.keyboard.press('Space');
-      // Keyboard events are delivered to the document and React paints the new highlight.
-      await page.waitForTimeout(50);
-    }
-    if ((await button.getAttribute('data-scan-highlight')) !== 'true') throw new Error(`could not scan to ${id}`);
-    await page.keyboard.press('Enter');
-  };
-  await choose('new');
+  await chooseSwitch(page, 'new');
   await page.waitForSelector('[data-switch-setup-page="main"]');
-  await choose('nation');
-  await choose('model.nation.french');
+  await chooseSwitch(page, 'nation');
+  await chooseSwitch(page, 'model.nation.french');
   await page.waitForSelector('[data-switch-setup-page="main"]');
-  await choose('difficulty');
-  await choose('model.difficulty.easy');
+  await chooseSwitch(page, 'difficulty');
+  await chooseSwitch(page, 'model.difficulty.easy');
   await page.waitForSelector('[data-switch-setup-page="main"]');
   // A portrait phone can see the core setup without having to scroll.
   const viewport = page.viewportSize();
@@ -108,13 +109,55 @@ async function switchSetup(page: Page) {
     .evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1);
   if (!fits) throw new Error('switch setup overflowed at 390x844');
   if (viewport) await page.setViewportSize(viewport);
-  await choose('review');
+  await chooseSwitch(page, 'review');
   await page.waitForSelector('[data-switch-setup-page="confirm"]');
   // Enter at the neutral stop cannot start the game.
   await page.keyboard.press('Enter');
   if (!(await page.locator('[data-switch-setup-page="confirm"]').isVisible()))
     throw new Error('neutral Enter started the game');
-  await choose('start');
+  await chooseSwitch(page, 'start');
+}
+
+/** Navigate the actual map with switches, with no unit movement or engine selection. */
+async function switchMap(page: Page) {
+  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)', { timeout: 30000 });
+  const active = await page.evaluate(() => window.fcView?.()?.active);
+  await chooseSwitch(page, 'map');
+  await page.waitForSelector('[data-switch-map-page="map"]');
+  const original = await page.locator('[data-switch-map-tile]').getAttribute('data-switch-map-tile');
+  await chooseSwitch(page, 'regions');
+  await page.waitForSelector('[data-switch-map-page="regions"]');
+  await chooseSwitch(page, 'region-north-west');
+  await page.waitForSelector('[data-switch-map-depth="2"]');
+  await chooseSwitch(page, 'map-back');
+  await page.waitForSelector('[data-switch-map-depth="1"]');
+  await chooseSwitch(page, 'map-back');
+  await page.waitForSelector('[data-switch-map-page="map"]');
+  if ((await page.locator('[data-switch-map-tile]').getAttribute('data-switch-map-tile')) !== original)
+    throw new Error('map area cancellation lost original tile');
+  await chooseSwitch(page, 'regions');
+  await page.waitForSelector('[data-switch-map-page="regions"]');
+  for (let i = 0; i < 12 && (await page.locator('[data-switch-map-page="regions"]').count()); i++) {
+    const choices = page.locator('[data-switch-action^="region-"]:not(:disabled)');
+    const id = await choices.first().getAttribute('data-switch-action');
+    if (!id) throw new Error('region has no choices');
+    await chooseSwitch(page, id);
+    await page.waitForTimeout(100);
+  }
+  await page.waitForSelector('[data-switch-map-page="map"][data-switch-map-tile="0,0"]');
+  const inspected = await page.evaluate(() => window.fcView?.());
+  if (inspected?.cursor?.kind !== 'tile' || inspected?.cursor.at.join(',') !== '0,0')
+    throw new Error('map cursor not on chosen tile');
+  await chooseSwitch(page, 'nearby');
+  await chooseSwitch(page, 'map-E');
+  await page.waitForSelector('[data-switch-map-tile="1,0"]');
+  await chooseSwitch(page, 'map-back');
+  await page.waitForSelector('[data-switch-map-page="map"]');
+  await chooseSwitch(page, 'map-back');
+  await page.waitForSelector('[data-switch-action="map"]');
+  const after = await page.evaluate(() => window.fcView?.());
+  if (after?.inspection || JSON.stringify(after?.active) !== JSON.stringify(active))
+    throw new Error('inspection changed active unit');
 }
 
 let failed = false;
@@ -176,7 +219,7 @@ for (const name of browsers) {
       }
     }
   }
-  let accessibleSetup = 'switch setup ok';
+  let accessibleSetup = 'switch setup and map ok';
   if (screen) {
     const accessible = await browser.newPage();
     await answerDialogs(accessible);
@@ -186,6 +229,7 @@ for (const name of browsers) {
       const r = await waitForResult(accessible, startTimeout);
       if (r.status === 'finished')
         await accessible.waitForSelector('.switch-panel[data-switch-mode="manual"]', { timeout: 30000 });
+      if (r.status === 'finished') await switchMap(accessible);
       const sent = r.choice ? JSON.parse(r.choice) : {};
       if (r.status !== 'finished' || r.nation !== 'model.nation.french' || sent.difficulty !== 'model.difficulty.easy')
         accessibleSetup = `switch setup FAILED (${r.status}, player ${r.nation}, sent ${r.choice})`;

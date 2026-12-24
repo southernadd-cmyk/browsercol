@@ -156,6 +156,7 @@ import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
+import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
 import { MinimapPanel } from './minimap-panel';
 import { MapOrders, hasTouch } from './map-orders';
 import './rotate-notice.css';
@@ -871,6 +872,16 @@ addEventListener(
 let menuReady = false;
 let switchMode = hubParent() !== null;
 let standaloneScanMode: SwitchAccess['mode'] = 'auto';
+let mapBrowse: MapBrowse | null = null;
+function setMapBrowse(next: MapBrowse | null) {
+  mapBrowse = next;
+  dispatch({ k: 'inspect', at: next?.tile ?? null });
+}
+function disableSwitchMode() {
+  switchMode = false;
+  if (mapBrowse) setMapBrowse(null);
+  else renderSide();
+}
 function switchAccess(draw: () => void): SwitchAccess {
   return {
     enabled: switchMode,
@@ -963,8 +974,11 @@ const currentMenus = (): Menu[] => {
         checked: switchMode,
         disabled: !menuReady,
         run: () => {
-          switchMode = !switchMode;
-          renderSide();
+          if (switchMode) disableSwitchMode();
+          else {
+            switchMode = true;
+            renderSide();
+          }
         },
       },
     ],
@@ -1168,12 +1182,28 @@ function switchContext(): SwitchContext {
   const blocked = panelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
   const ourTurn = menuReady && !!lastTurn?.ourTurn;
   const active = view.active !== null;
+  const key = [lastTurn?.turn, ourTurn, view.active?.unit];
+  if (mapBrowse && lastMap) {
+    return {
+      key: JSON.stringify([...key, mapBrowse, view.zoom]),
+      blocked,
+      actions: browseActions(lastMap, mapBrowse, view.zoom, setMapBrowse, (steps) => menuActions().zoom(steps)),
+    };
+  }
   return {
-    key: JSON.stringify([lastTurn?.turn, ourTurn, view.active?.unit]),
+    key: JSON.stringify(key),
     blocked,
     actions: [
       { id: 'next', label: 'Next unit', enabled: ourTurn && active, run: () => runCommand({ k: 'nextUnit' }) },
       { id: 'centre', label: 'Centre on unit', enabled: active, run: () => menuActions().centreOnUnit() },
+      {
+        id: 'map',
+        label: 'Explore map',
+        enabled: lastMap !== null && ourTurn,
+        run: () => {
+          if (lastMap) setMapBrowse(initialBrowse(lastMap, view));
+        },
+      },
       {
         id: 'end',
         label: 'End turn (all units done)',
@@ -1399,11 +1429,19 @@ function renderSide() {
                 context={switchContext()}
                 access={switchAccess(renderSide)}
                 readContext={switchContext}
-                close={() => {
-                  switchMode = false;
-                  renderSide();
-                }}
-              />,
+                close={disableSwitchMode}
+              >
+                {mapBrowse && lastMap && (
+                  <div
+                    data-switch-map-page={mapBrowse.page}
+                    data-switch-map-depth={mapBrowse.regions.length}
+                    data-switch-map-tile={mapBrowse.tile.join(',')}
+                    aria-live="polite"
+                  >
+                    {describeBrowse(lastMap, mapBrowse)}
+                  </div>
+                )}
+              </SwitchPanel>,
               document.body,
             )}
           {createPortal(<TurnBanner notice={banner} />, gameBox)}
@@ -1561,6 +1599,8 @@ const gui: GuiHandlers = {
   events: {
     activeUnit: (e) => {
       // The Engine says which orders the active unit can take now.
+      if (mapBrowse && (e.unit !== view.active?.unit || e.at?.join(',') !== view.active?.tile?.join(',')))
+        setMapBrowse(null);
       side.orders = e.orders;
       side.route = e.route;
       // Another unit (or none) takes the camera off the one that slides: it waits until that one has slid.
@@ -1576,6 +1616,7 @@ const gui: GuiHandlers = {
     },
     mover: (e) => moverHold.push(e),
     selectedTile: (e) => {
+      if (mapBrowse) setMapBrowse(null);
       const always = pageOption(prefs, 'model.option.alwaysCenter');
       viewChanges.change(() => dispatch({ k: 'selectedTile', ...e, always }), true);
     },
@@ -1685,6 +1726,7 @@ function drawMap(m: MapView) {
   if (banner?.kind === 'ai' && pageOption(prefs, 'model.option.disableGrayLayer')) banner = null;
   const newTurn = lastTurn?.turn !== m.turn;
   lastTurn = m;
+  if (mapBrowse && newTurn) setMapBrowse(null);
   if (newTurn) refreshOverlay();
   autoEndTurn();
   // The first map is the game as loaded or started; each one after it is play the saves do not hold yet.

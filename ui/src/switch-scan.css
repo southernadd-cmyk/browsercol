@@ -1,0 +1,65 @@
+/*
+ * The switch scanning bar (switch-scan-bar.tsx): the choices on show along the
+ * bottom of the screen, the highlighted one large and in the accent colour,
+ * so it can be read at the distance a switch user sits from the screen. It
+ * takes no clicks: the switch is the way in, and a pointer passing over it
+ * still reaches the game under it.
+ */
+@layer components {
+  #switch-scan {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--space-5) + var(--safe-bottom));
+    transform: translateX(-50%);
+    z-index: var(--z-switch-scan);
+    box-sizing: border-box;
+    width: min(880px, calc(100vw - var(--space-6) * 2));
+    padding: var(--space-4) var(--space-5);
+    border: var(--border-thick) solid var(--menubar-ink);
+    border-radius: var(--radius-m);
+    background: var(--menubar);
+    color: var(--menubar-ink);
+    box-shadow: var(--shadow-window);
+    pointer-events: none;
+    font: var(--fs) / 1.35 var(--font);
+  }
+  #switch-scan [data-scan-path] {
+    font-size: var(--fs-s);
+    letter-spacing: var(--caption-tracking);
+    text-transform: uppercase;
+    opacity: 0.85;
+  }
+  #switch-scan [data-scan-current] {
+    font: 700 var(--fs-h) / 1.2 var(--font-title);
+    margin: var(--space-2) 0;
+  }
+  #switch-scan [data-scan-items] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  #switch-scan [data-scan-items] li {
+    padding: var(--space-1) var(--space-3);
+    border: var(--border) solid var(--menubar-ink);
+    border-radius: var(--radius-s);
+  }
+  #switch-scan [data-scan-items] li[data-scan-at] {
+    background: var(--accent);
+    color: var(--menubar-ink);
+    outline: var(--border-thick) solid var(--menubar-ink);
+    font-weight: 700;
+  }
+  #switch-scan [data-scan-hint] {
+    margin: var(--space-3) 0 0;
+    font-size: var(--fs-s);
+    opacity: 0.85;
+  }
+  /* The dialog control the highlight rests on, marked where it sits as well as in the bar. */
+  [data-switch-highlight] {
+    outline: var(--border-thick) solid var(--accent) !important;
+    outline-offset: var(--space-1);
+  }
+}

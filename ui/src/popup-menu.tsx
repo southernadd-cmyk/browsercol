@@ -139,6 +139,16 @@ export interface ContextMenus {
   /** The quick action menu of goods in a colony (by id) or aboard a ship (by id). */
   goods(location: string, type: string, amount: number): MenuData | null;
   show(menu: MenuData, x: number, y: number): void;
+  /**
+   * Run a menu entry by id, as picking it in the open menu does. Switch
+   * scanning picks entries from lists instead of opening the menu
+   * (switch-scan-panels.ts), so it needs the run without the showing.
+   */
+  run?(id: string): void;
+  /** The menu of a colony's units (the C key), for scanning; absent where there is none to give. */
+  colonyUnits?(colony: string): MenuData | null;
+  /** The right-click menu of a map tile, for scanning the active unit's tile. */
+  tile?(x: number, y: number): MenuData | null;
 }
 /** Without it the panel's colonists and goods have no right-click menu. */
 export const ContextMenuContext = createContext<ContextMenus | null>(null);

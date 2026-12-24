@@ -39,6 +39,7 @@ import { PlanPills, type PillExtra, type PillKind } from './plan-pills';
 import { holdsOf, stopWork } from './route-work';
 import type { ColonyView, EuropeUnit, GuiEvents, ReportLink, SettlementEntry, TradeRouteDraft } from './webgui';
 import { useCoverage } from './coverage';
+import { colonyScanGroups, europeScanGroups, registerPanelScan } from './switch-scan-panels';
 import './modifiers.css';
 import './panels.css';
 import './europe-panel.css';
@@ -688,7 +689,12 @@ function ColonyDialog({ d, e, art }: { d: Dialog; e: ColonyView; art: Art }) {
   // With the means to move, the Engine closes the panel, once the player may (Commands.closeColonyPanel).
   const close = moves ? () => moves.close(e.id) : () => (d.done as () => void)();
   const debug = useContext(DebugContext);
+  const menus = useContext(ContextMenuContext);
   useEnter(close);
+  // Switch scanning's lists for this colony, kept current as the Engine
+  // sends the panel again after each move (switch-scan-panels.ts). A builder,
+  // so the lists are made only if scanning asks for them.
+  useEffect(() => registerPanelScan('colony', () => colonyScanGroups(e, moves, menus ?? undefined)), [e, moves, menus]);
   const panel = (
     <ColonyPanel
       // Another colony in the same window starts afresh: its pick, ship and queue are its own.
@@ -1606,6 +1612,12 @@ const EUROPE_KEYS = ['e'] as const;
 function EuropePanel({ d, art }: { d: Of<'europe'>; art: Art }) {
   const e: Europe = d.event;
   const menus = useContext(ContextMenuContext);
+  // Switch scanning's lists for Europe, kept current as the Engine sends
+  // the panel again after each trade (switch-scan-panels.ts).
+  useEffect(
+    () => registerPanelScan('europe', () => europeScanGroups(e, europeButtons, menus ?? undefined)),
+    [e, menus],
+  );
   const debug = useContext(DebugContext);
   // The ship picked by hand; until then, and when it has left port, the Engine's choice, or a ship alone in port.
   const [picked, setPicked] = useState<string | null>(null);

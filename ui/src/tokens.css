@@ -57,6 +57,7 @@
     --z-feedback: 120; /* The feedback window, over the log */
     --z-tooltip: 130; /* A tip beside a thing in a window */
     --z-popup: 140; /* A window's pop-up lists and a right-click menu, over every window */
+    --z-switch-scan: 145; /* The switch scanning bar, over the windows and menus it offers choices from */
     --z-dim: 150; /* The wash while the page lacks focus */
     --z-drag: 160; /* A thing dragged, over everything */
     --z-rotate: 170; /* The "turn your device" screen of a phone held upright, over even that */

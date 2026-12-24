@@ -22,6 +22,7 @@
 //   ?renderer=canvas2d  draw with the Canvas 2D fallback, not PixiJS (debug)
 //   ?theme=dark  the dark palette of theme.css, whatever the player picked in Preferences
 //   ?fps         a frame-rate meter over the map (debug; also Debug > Show Frame Rate)
+//   ?switch=1    single-switch scanning (switch-scan-bar.tsx; ?switchInterval=MS sets its speed, Ctrl+Alt+S toggles it)
 import clientUrl from '../generated/client.wasm?url';
 import dataUrl from '../generated/data.json?url';
 import runtimeUrl from '../generated/teavm-runtime.js?url';
@@ -63,6 +64,9 @@ import { copyText, errorDetails } from './error-details';
 import { fpsMeter } from './fps-meter';
 import { debugMenu, gameMenu, ordersMenu, reportOptionsMenu, viewMenu, type MenuActions } from './menus';
 import { commandForKey, type Command } from './input';
+import { installSwitchScan } from './switch-scan-bar';
+import { menuGroup } from './switch-scan-panels';
+import type { ScanNode } from './switch-scan';
 import { PreferencesDialog } from './prefs-dialog';
 import { setCurrentSaveSource } from './current-save';
 import { saveInBackground } from './background-save';
@@ -1113,6 +1117,11 @@ const contextMenus: ContextMenus = {
   colonyTile: (x, y) => (menuClient ? parseMenu(menuClient.colonyTileMenu(x, y)) : null),
   goods: (location, type, amount) => (menuClient ? parseMenu(menuClient.goodsMenu(location, type, amount)) : null),
   show: (menu, x, y) => showPopup({ menu, x, y }),
+  // Switch scanning picks menu entries from lists (switch-scan-panels.ts):
+  // the same run the open menu makes, without opening it.
+  run: (id) => runMenuEntry(id),
+  colonyUnits: (colony) => (menuClient ? parseMenu(menuClient.colonyUnitsMenu(colony)) : null),
+  tile: (x, y) => (menuClient ? parseMenu(menuClient.tileMenu(x, y)) : null),
 };
 // Escape closes a window in full screen, where the browser can lock it (fullscreen-lock.ts).
 // A small screen (a phone in landscape) marks <html data-compact>: windows become sheets (docs/adr/0012).
@@ -1699,6 +1708,32 @@ gotoKeyInput(
   () => gotoClient !== null && view.active !== null && !dialogQueue.current(),
   () => view.active?.unit ?? null,
 );
+
+// Single-switch scanning, off unless asked for (switch-scan-bar.tsx). It reads the
+// game through these getters and runs commands as the keys do, so it needs
+// nothing else from the page; installed here, before the title screen, so a
+// switch player can start a game with it.
+// The active unit's tile menu for scanning (Shift+T and the right-click open
+// it as a pop-up), kept until the unit, its tile or its orders change, so
+// the Engine is not asked for the menu on every scan tick.
+let tileMenuCache: { key: string; node: ScanNode | null } | null = null;
+installSwitchScan({
+  context: () => ({ ready: menuReady, active: view.active !== null, orders: side.orders, hasEurope: hasEurope() }),
+  run: (c) => runCommand(c),
+  tileMenu: () => {
+    const tile = view.active?.tile;
+    if (!tile || !menuClient) return null;
+    const key = `${view.active?.unit}@${tile[0]},${tile[1]}:${side.orders.join(',')}`;
+    if (tileMenuCache?.key !== key) {
+      const menu = parseMenu(menuClient.tileMenu(...tile));
+      tileMenuCache = {
+        key,
+        node: menu ? menuGroup('tile-menu', 'Tile menu', () => menu, contextMenus) : null,
+      };
+    }
+    return tileMenuCache.node;
+  },
+});
 
 /** Hook the player's input up to the client Engine's commands. */
 function playWith(client: ClientExports) {

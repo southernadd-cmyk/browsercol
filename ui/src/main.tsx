@@ -154,6 +154,7 @@ import {
 } from './saves';
 import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
+import { SwitchPanel, type SwitchContext } from './switch-panel';
 import { MinimapPanel } from './minimap-panel';
 import { MapOrders, hasTouch } from './map-orders';
 import './rotate-notice.css';
@@ -867,6 +868,7 @@ addEventListener(
 );
 /** Whether the client Engine has loaded, so the menus' game commands work. */
 let menuReady = false;
+let switchMode = false;
 /** DeclareIndependenceAction: the player is colonial, so not a rebel, independent or retired, and it is their turn. */
 const canDeclare = () => !lastMap || (lastMap.colonial && lastMap.ourTurn);
 /** EuropeAction: the player has a Europe, which independence removes. */
@@ -938,7 +940,18 @@ const currentMenus = (): Menu[] => {
   const a = menuActions();
   const items: Record<string, Menu['items']> = {
     Game: gameMenu(a),
-    View: viewMenu(a),
+    View: [
+      ...viewMenu(a),
+      {
+        label: 'Switch controls',
+        checked: switchMode,
+        disabled: !menuReady,
+        run: () => {
+          switchMode = !switchMode;
+          renderSide();
+        },
+      },
+    ],
     Orders: ordersMenu(a),
     Debug: debugMenu({
       ready: menuReady,
@@ -1134,6 +1147,26 @@ const overlays = document.getElementById('overlays')!;
 const gameBox = document.getElementById('game')!;
 /** FreeCol's InfoPanel at the map's bottom-right (info-panel.tsx), one of the map controls with the minimap. */
 const infoRoot = createRoot(document.getElementById('info-panel-host')!);
+// Read the live engine/UI context at selection time, not just the last React render.
+function switchContext(): SwitchContext {
+  const blocked = panelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
+  const ourTurn = menuReady && !!lastTurn?.ourTurn;
+  const active = view.active !== null;
+  return {
+    key: JSON.stringify([lastTurn?.turn, ourTurn, view.active?.unit]),
+    blocked,
+    actions: [
+      { id: 'next', label: 'Next unit', enabled: ourTurn && active, run: () => runCommand({ k: 'nextUnit' }) },
+      { id: 'centre', label: 'Centre on unit', enabled: active, run: () => menuActions().centreOnUnit() },
+      {
+        id: 'end',
+        label: 'End turn (all units done)',
+        enabled: ourTurn && isIdle(noUnitHeard, lastTurn),
+        run: () => runCommand({ k: 'endTurn' }),
+      },
+    ],
+  };
+}
 function renderSide() {
   // When the last window closes the focus goes back to the map, so the next arrow key moves the unit.
   const showing = panelShowing();
@@ -1343,6 +1376,18 @@ function renderSide() {
             />
           )}
           {/* The info panel says to end the turn; with the map controls hidden, the banner says it instead. */}
+          {switchMode &&
+            createPortal(
+              <SwitchPanel
+                context={switchContext()}
+                readContext={switchContext}
+                close={() => {
+                  switchMode = false;
+                  renderSide();
+                }}
+              />,
+              document.body,
+            )}
           {createPortal(<TurnBanner notice={banner} />, gameBox)}
           {createPortal(<ReloadNotice names={reloadPending(prefsAtLoad, prefs, freecolOptions)} />, gameBox)}
           {popup && <PopupMenu popup={popup} run={(id) => runMenuEntry(id)} close={() => showPopup(null)} art={art} />}
@@ -1737,7 +1782,14 @@ function playWith(client: ClientExports) {
   addEventListener('keydown', (e) => {
     // A key typed into a text field (a save's name, a colony's) is text: no game key runs. The feedback window has
     // its own radio buttons and checkboxes, whose keys are not the game's either.
-    if (inTextField(e.target) || (e.target instanceof Element && e.target.closest('#feedback-host'))) return;
+    if (inTextField(e.target) || (e.target instanceof Element && e.target.closest('#feedback-host, .switch-panel')))
+      return;
+    // A focused menu button owns its activation, including keyboard entry into switch mode.
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (e.target instanceof Element && e.target.closest('#menubar button')) return;
+      // A held select must not become an ordinary End Turn after switching controls off.
+      if (e.repeat || (switchMode && switchContext().blocked)) return;
+    }
     // An open dialog has the keys (panels.tsx).
     // FreeCol's accelerators for the Game menu and Centre on the active unit (accelerators.ts). They keep the
     // browser's own save, open, print and new window away, and leave Ctrl+X and Ctrl+C to a text field.

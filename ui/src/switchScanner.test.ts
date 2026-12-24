@@ -12,10 +12,14 @@ describe('switch scanner', () => {
     expect(scan(initial, { type: 'enter' }).selected).toBeNull();
     expect(scan(second, { type: 'enter' }).selected).toBe(1);
   });
-  it('brakes auto scanning and resumes without selecting', () => {
+  it('brakes auto scanning, selects the frozen choice and resumes', () => {
     const first = scan(createScanner('auto', 2), { type: 'tick' }).state;
-    const parked = scan(first, { type: 'space' }).state;
-    expect(scan(parked, { type: 'tick' }).state).toEqual(parked);
+    const braked = scan(first, { type: 'space' }).state;
+    expect(braked.braked).toBe(true);
+    expect(scan(braked, { type: 'tick' }).state).toEqual(braked);
+    expect(scan(braked, { type: 'enter' }).selected).toBe(0);
+    expect(scan(braked, { type: 'space' }).state.braked).toBe(false);
+    const parked = scan(first, { type: 'park' }).state;
     const resumed = scan(parked, { type: 'enter' });
     expect(resumed.selected).toBeNull();
     expect(resumed.state.parked).toBe(false);

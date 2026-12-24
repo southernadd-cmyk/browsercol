@@ -1527,6 +1527,33 @@ async function play(page: Page, url: string) {
   let m = await view();
   if (!m.ourTurn) throw new Error('not our turn at the start');
   await following(m, 'at the start');
+
+  // The opt-in scanner must not turn a neutral Enter into the original game's End Turn.
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Switch controls' }).focus();
+  await page.keyboard.press('Enter');
+  const scanner = page.getByRole('region', { name: 'Switch controls' });
+  await scanner.waitFor({ label: 'switch panel opens' });
+  await scanner.getByRole('button', { name: 'Use two switches' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-switch-mode="manual"]'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Space');
+  const centre = scanner.getByRole('button', { name: 'Centre on unit' });
+  if ((await centre.getAttribute('data-scan-highlight')) !== 'true')
+    throw new Error('scanner highlight did not advance');
+  await page.keyboard.press('Enter');
+  if ((await view()).turn !== m.turn || !same((await view()).active, m.active)) {
+    throw new Error('scanner fired an underlying game shortcut');
+  }
+  const bounds = await scanner.boundingBox();
+  const viewport = page.viewportSize();
+  if (!bounds || !viewport || bounds.y + bounds.height > viewport.height + 1) {
+    throw new Error('switch panel does not fit in the viewport');
+  }
+  await scanner.getByRole('button', { name: 'Switch controls off' }).click();
+  await scanner.waitFor({ state: 'detached', label: 'switch panel exits' });
+  console.log('  switch controls: neutral, manual highlight, command, layout and exit');
   await resize();
   await widenSide();
   await zoomAndScroll();

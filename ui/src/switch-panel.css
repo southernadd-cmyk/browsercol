@@ -1,0 +1,65 @@
+@layer components {
+  :root {
+    --switch-bg: #17263a;
+    --switch-ink: #ffffff;
+    --switch-line: #d5c49b;
+    --switch-button: #283e56;
+    --switch-highlight: #ffdb45;
+    --switch-highlight-ink: #121212;
+    --switch-focus: #6ee7ff;
+    --switch-outline: 3px;
+    --switch-target-width: 124px;
+  }
+  .switch-panel {
+    flex: none;
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    background: var(--switch-bg);
+    color: var(--switch-ink);
+    border-top: var(--border-thick) solid var(--switch-line);
+    font: 16px / 1.3 var(--font);
+  }
+  .switch-caption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    align-items: baseline;
+  }
+  .switch-caption [role='status'] {
+    font-weight: bold;
+  }
+  .switch-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(var(--switch-target-width), 1fr));
+    gap: var(--space-4);
+  }
+  .switch-panel button {
+    min-height: var(--touch-target);
+    padding: var(--space-2) var(--space-4);
+    border: var(--border-thick) solid var(--switch-line);
+    border-radius: var(--radius-m);
+    color: var(--switch-ink);
+    background: var(--switch-button);
+    font: inherit;
+    font-weight: bold;
+  }
+  .switch-panel button:disabled {
+    opacity: 0.55;
+  }
+  .switch-panel button[data-scan-highlight='true'] {
+    background: var(--switch-highlight);
+    color: var(--switch-highlight-ink);
+    outline: var(--switch-outline) solid var(--switch-ink);
+    outline-offset: var(--border);
+  }
+  .switch-panel button:focus-visible {
+    box-shadow: inset 0 0 0 var(--switch-outline) var(--switch-focus);
+  }
+  @media (forced-colors: active) {
+    .switch-panel button[data-scan-highlight='true'] {
+      outline: var(--switch-outline) solid Highlight;
+      border-color: Highlight;
+    }
+  }
+}

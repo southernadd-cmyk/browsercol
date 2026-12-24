@@ -27,3 +27,8 @@ Follow https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md and
 - [ ] Record baseline load and layout measurements
 
 No build, deployment or gameplay verification has been performed by this documentation change.
+
+## BC01c scope
+View → Switch controls enables an opt-in, two-second automatic scanner during gameplay. Enter selects, Space toggles the brake; scan to Use two switches for manual mode, or Switch controls off to restore conventional controls. A focus loss parks the scanner (Enter resumes). The first group uses real engine commands: Next unit, Centre on unit, and End turn (only when the engine reports no unit left to move). Disabled actions remain visible but are skipped. Changing game context resets to neutral. Map commands are disabled while a dialog or destination picker is open; dialogs still require conventional controls in this milestone.
+
+This is an initial gameplay panel only, not a switch-accessible campaign or Hub-ready build. Setup, dialog navigation, hub preferences (including press filtering, speech, automatic/chosen parking and scan interval), map movement, orders, saves and exit-to-Hub remain subsequent work. Physical devices, real speech and viewport acceptance need separate verification.

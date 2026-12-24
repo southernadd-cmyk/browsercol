@@ -1,29 +1,29 @@
-import { describe, expect, it } from "vitest";
-import { createScanner, scan } from "./switchScanner";
+import { describe, expect, it } from 'vite-plus/test';
+import { createScanner, scan } from './switchScanner.ts';
 
-describe("switch scanner", () => {
-  it("cycles manual choices through a neutral stop", () => {
-    const initial = createScanner("manual", 2);
-    const first = scan(initial, { type: "space" }).state;
+describe('switch scanner', () => {
+  it('cycles manual choices through a neutral stop', () => {
+    const initial = createScanner('manual', 2);
+    const first = scan(initial, { type: 'space' }).state;
     expect(first.index).toBe(0);
-    const second = scan(first, { type: "space" }).state;
+    const second = scan(first, { type: 'space' }).state;
     expect(second.index).toBe(1);
-    expect(scan(second, { type: "space" }).state.index).toBe(-1);
-    expect(scan(initial, { type: "enter" }).selected).toBeNull();
-    expect(scan(second, { type: "enter" }).selected).toBe(1);
+    expect(scan(second, { type: 'space' }).state.index).toBe(-1);
+    expect(scan(initial, { type: 'enter' }).selected).toBeNull();
+    expect(scan(second, { type: 'enter' }).selected).toBe(1);
   });
-  it("brakes auto scanning and resumes without selecting", () => {
-    const first = scan(createScanner("auto", 2), { type: "tick" }).state;
-    const parked = scan(first, { type: "space" }).state;
-    expect(scan(parked, { type: "tick" }).state).toEqual(parked);
-    const resumed = scan(parked, { type: "enter" });
+  it('brakes auto scanning and resumes without selecting', () => {
+    const first = scan(createScanner('auto', 2), { type: 'tick' }).state;
+    const parked = scan(first, { type: 'space' }).state;
+    expect(scan(parked, { type: 'tick' }).state).toEqual(parked);
+    const resumed = scan(parked, { type: 'enter' });
     expect(resumed.selected).toBeNull();
     expect(resumed.state.parked).toBe(false);
   });
-  it("waits for speech and handles empty menus", () => {
-    const speaking = scan(createScanner("auto", 1), { type: "speech", active: true }).state;
-    expect(scan(speaking, { type: "tick" }).state.index).toBe(-1);
-    expect(scan(speaking, { type: "enter" }).selected).toBeNull();
-    expect(scan(createScanner("manual", 0), { type: "space" }).state.index).toBe(-1);
+  it('waits for speech and handles empty menus', () => {
+    const speaking = scan(createScanner('auto', 1), { type: 'speech', active: true }).state;
+    expect(scan(speaking, { type: 'tick' }).state.index).toBe(-1);
+    expect(scan(speaking, { type: 'enter' }).selected).toBeNull();
+    expect(scan(createScanner('manual', 0), { type: 'space' }).state.index).toBe(-1);
   });
 });

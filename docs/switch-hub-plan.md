@@ -1,0 +1,29 @@
+# BrowserCol Switch Edition — BC00
+
+## Verified baseline
+- README: React/PixiJS UI, TeaVM FreeCol client/server, relative static build in dist/play, IndexedDB saves.
+- ui/package.json: existing UI and browser test infrastructure.
+- .github/workflows/suite.yml: manual or ci/** trigger, not ordinary PRs.
+- .github/workflows/pages.yml: release tag workflow smoke checks upstream browsercol.com; do not use unchanged for fork deployment.
+- CLAUDE.md: full suite required before landing; fast-forward only.
+
+## Fork deployment
+Inspect site.yml for upstream domains, analytics and release assumptions. Configure Pages Actions source. Use a fork-only manual deployment from main with release build, artifact upload and Pages deployment; verify actual deployment URL and game asset paths. Keep feedback relay unset unless explicitly configured. Verify loading, offline cache scope and save persistence. Do not register in hub yet.
+
+## Interaction inventory (README-derived; source-level verification pending)
+Start/setup, map camera and tile selection, unit cycling, directional movement, destination pathfinding, colony founding, worker assignment, production, construction, cargo, Europe trade, diplomacy, combat, turn messages, preferences, save/load/import/export, help and exit. Audit all dialogs and drag/drop interactions in ui/src and map each to a command or accessible alternative. Never require pointer precision.
+
+## Implementation sequence
+BC01 scanner; BC02 hub preferences; BC03 setup; BC04 map; BC05 unit selection/movement; BC06 orders; BC07 founding; BC08 workers; BC09 production; BC10 trade; BC11 diplomacy/combat; BC12 speech/status; BC13 layout; BC14 saves; BC15 achievements; BC16 help; BC17 regression tests; BC18 physical switches and hub registration.
+
+## Acceptance
+Follow https://github.com/southernadd-cmyk/switch/blob/main/accessibility.md and docs/PROTOCOL.md in that repository. Enter selects; Space advances manual scan or brakes automatic scan. Neutral stops, parking, input filtering, speech wait, short labels, Back context, explicit exit. Prevent existing Space skip and Enter end-turn shortcuts from firing in switch mode. Preserve ordinary standalone controls. Use hierarchical map selection rather than scanning every tile. Keep all core controls visible, provide text alternatives to canvas state and support larger text, contrast and reduced motion. Validate same-origin profile context and isolate IndexedDB records including clearing semantics; do not advertise profileSaves until verified. Emit achievements only for completed milestones. Test setup through colony founding, trade, diplomacy, combat, save/reload and exit with each switch mode, then physical devices.
+
+## Remaining BC00 gates
+- [ ] Source-level component and command inventory
+- [ ] Fork-safe Pages workflow and enabled Pages settings
+- [ ] PR CI trigger and successful baseline suite
+- [ ] Verify deployed game in browser
+- [ ] Record baseline load and layout measurements
+
+No build, deployment or gameplay verification has been performed by this documentation change.

@@ -125,9 +125,9 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
     : context.busy
       ? 'Waiting for the game to finish the command.'
       : state.parked
-        ? 'Parked. Enter resumes.'
+        ? 'Parked. Press your select switch to resume.'
         : state.braked
-          ? 'Braked. Space resumes; Enter selects a highlighted choice.'
+          ? 'Paused. Press your pause switch to resume, or your select switch to choose the highlighted action.'
           : highlighted
             ? 'Highlighted: ' + enabled[state.index]?.label
             : 'Neutral stop. No action selected.';
@@ -151,10 +151,8 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
         <strong>{mode === 'auto' ? 'One switch' : 'Two switches'}</strong>
         <span>
           {mode === 'auto'
-            ? prefs.spaceBrake
-              ? 'Enter selects · Space brakes / resumes'
-              : 'Enter selects'
-            : 'Space advances · Enter selects'}
+            ? 'Wait for the highlight, then press your switch to choose.'
+            : 'Next switch moves · Select switch chooses'}
         </span>
         <span role="status">{status}</span>
       </div>

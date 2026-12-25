@@ -41,6 +41,7 @@ function setup() {
 describe('visible switch controls', () => {
   it('starts neutral, skips disabled actions, filters repeated presses and disposes the timer', () => {
     const { run, unmount } = setup();
+    expect(screen.getByText('Wait for the highlight, then press your switch to choose.')).toBeTruthy();
     press('Enter');
     expect(run).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'End turn' })).toHaveProperty('disabled', true);
@@ -72,7 +73,8 @@ describe('visible switch controls', () => {
     expect(screen.getByRole('region', { name: 'Switch controls' }).dataset.switchMode).toBe('manual');
     press('Space');
     fireEvent.blur(window);
-    expect(screen.getByRole('status').textContent).toContain('Parked');
+    expect(screen.getByText('Next switch moves · Select switch chooses')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Parked. Press your select switch to resume.');
     press('Enter');
     expect(run).not.toHaveBeenCalled();
     press('Space');

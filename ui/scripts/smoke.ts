@@ -160,6 +160,108 @@ async function switchMap(page: Page) {
     throw new Error('inspection changed active unit');
 }
 
+/** Select a real unit in a tile stack, move the carrier, then preview, cancel and follow a route. */
+async function switchUnits(page: Page) {
+  const choose = (id: string) => chooseSwitch(page, id);
+  const selectHere = async () => {
+    await choose('map');
+    await page.waitForSelector('[data-switch-map-page="map"]');
+    await choose('tile-units');
+    await page.waitForSelector('[data-switch-unit-page="tile"]');
+    await choose('select-here');
+    await page.waitForSelector('[data-switch-unit-page="select"]');
+    return page
+      .locator('[data-switch-action^="select:"]:not(:disabled)')
+      .evaluateAll((es) => es.map((e) => ({ id: e.getAttribute('data-switch-action')!, label: e.textContent ?? '' })));
+  };
+  const initial = await page.evaluate(() => window.fcView?.()?.active);
+  if (!initial?.unit || !initial.tile) throw new Error('No active unit at start');
+  const entries = await selectHere();
+  const carrier = entries.find((e) => !e.label.startsWith('Aboard:'));
+  const other = entries.find((e) => e.id !== `select:${initial.unit}`);
+  if (!carrier || !other) throw new Error('Opening ship stack has no other selectable unit');
+  await choose(other.id);
+  await page.waitForSelector(`[data-switch-active-unit="${other.id.slice('select:'.length)}"]`);
+  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)');
+  if (other.id !== carrier.id) {
+    await selectHere();
+    await choose(carrier.id);
+    await page.waitForSelector(`[data-switch-active-unit="${carrier.id.slice('select:'.length)}"]`);
+    await page.waitForSelector('[data-switch-action="move-unit"]:not(:disabled)');
+  }
+  const ship = await page.evaluate(() => window.fcView?.()?.active);
+  if (!ship?.tile) throw new Error('Carrier has no tile');
+  await choose('move-unit');
+  await page.waitForSelector('[data-switch-unit-page="move"]');
+  const waterDirection = async () =>
+    page
+      .locator('[data-switch-action^="move-"]:not(:disabled)')
+      .evaluateAll(
+        (es) =>
+          es.find((e) => /· Ocean$/i.test(e.textContent?.trim() ?? ''))?.getAttribute('data-switch-action') ?? null,
+      );
+  let direction = await waterDirection();
+  if (!direction) {
+    await choose('move-diagonal');
+    await page.waitForSelector('[data-switch-unit-page="diagonal"]');
+    direction = await waterDirection();
+  }
+  if (!direction) throw new Error('No known ocean neighbour for starting carrier');
+  await choose(direction);
+  await page.waitForFunction(
+    ({ unit, tile }) => {
+      const active = window.fcView?.()?.active;
+      return active?.unit === unit && !!active.tile && active.tile.join(',') !== tile.join(',');
+    },
+    { unit: ship.unit, tile: ship.tile },
+    { timeout: 30000 },
+  );
+  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)');
+  const opposite: Record<string, string> = { N: 'S', S: 'N', E: 'W', W: 'E', NE: 'SW', SW: 'NE', NW: 'SE', SE: 'NW' };
+  const back = opposite[direction.slice('move-'.length)]!;
+  await choose('map');
+  await page.waitForSelector('[data-switch-map-page="map"]');
+  await choose('nearby');
+  await page.waitForSelector('[data-switch-map-page="nearby"]');
+  if (back.length === 2) {
+    await choose('diagonals');
+    await page.waitForSelector('[data-switch-map-page="diagonals"]');
+  }
+  await choose('map-' + back);
+  await page.waitForSelector(`[data-switch-map-tile="${ship.tile.join(',')}"]`);
+  if (back.length === 2) {
+    await choose('map-back');
+    await page.waitForSelector('[data-switch-map-page="nearby"]');
+  }
+  await choose('map-back');
+  await page.waitForSelector('[data-switch-map-page="map"]');
+  await choose('tile-units');
+  await page.waitForSelector('[data-switch-unit-page="tile"]');
+  await choose('plan-route');
+  await page.waitForSelector('[data-switch-action="confirm-route"]:not(:disabled)');
+  const path = await page.evaluate(() => window.fcView?.()?.preview);
+  if (path?.at(-1)?.slice(0, 2).join(',') !== ship.tile.join(','))
+    throw new Error('Route preview did not reach the chosen tile');
+  await page.keyboard.press('Enter');
+  if (!(await page.locator('[data-switch-unit-page="route"]').isVisible()))
+    throw new Error('Neutral Enter confirmed route');
+  await choose('unit-back');
+  await page.waitForSelector('[data-switch-unit-page="tile"]');
+  if (await page.evaluate(() => window.fcView?.()?.preview)) throw new Error('Cancelled route still previewed');
+  await choose('plan-route');
+  await page.waitForSelector('[data-switch-action="confirm-route"]:not(:disabled)');
+  await choose('confirm-route');
+  await page.waitForFunction(
+    ({ unit, tile }) => {
+      const active = window.fcView?.()?.active;
+      return active?.unit === unit && active.tile?.join(',') === tile.join(',');
+    },
+    { unit: ship.unit, tile: ship.tile },
+    { timeout: 30000 },
+  );
+  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)');
+}
+
 let failed = false;
 for (const name of browsers) {
   const browser = await launchBrowser(name);
@@ -219,7 +321,7 @@ for (const name of browsers) {
       }
     }
   }
-  let accessibleSetup = 'switch setup and map ok';
+  let accessibleSetup = 'switch setup, map and units ok';
   if (screen) {
     const accessible = await browser.newPage();
     await answerDialogs(accessible);
@@ -229,7 +331,10 @@ for (const name of browsers) {
       const r = await waitForResult(accessible, startTimeout);
       if (r.status === 'finished')
         await accessible.waitForSelector('.switch-panel[data-switch-mode="manual"]', { timeout: 30000 });
-      if (r.status === 'finished') await switchMap(accessible);
+      if (r.status === 'finished') {
+        await switchMap(accessible);
+        await switchUnits(accessible);
+      }
       const sent = r.choice ? JSON.parse(r.choice) : {};
       if (r.status !== 'finished' || r.nation !== 'model.nation.french' || sent.difficulty !== 'model.difficulty.easy')
         accessibleSetup = `switch setup FAILED (${r.status}, player ${r.nation}, sent ${r.choice})`;

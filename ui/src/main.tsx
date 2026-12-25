@@ -62,7 +62,7 @@ import { CopyDetailsContext, LogDialog, ShowLogContext, joinLogs } from './log';
 import { copyText, errorDetails } from './error-details';
 import { fpsMeter } from './fps-meter';
 import { debugMenu, gameMenu, ordersMenu, reportOptionsMenu, viewMenu, type MenuActions } from './menus';
-import { commandForKey, type Command } from './input';
+import { commandForKey, type Command, type Direction } from './input';
 import { PreferencesDialog } from './prefs-dialog';
 import { setCurrentSaveSource } from './current-save';
 import { saveInBackground } from './background-save';
@@ -157,6 +157,7 @@ import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
+import { canStep, movementActions, routeArrival, samePosition, selectionActions, unitChoices } from './switch-units';
 import { MinimapPanel } from './minimap-panel';
 import { MapOrders, hasTouch } from './map-orders';
 import './rotate-notice.css';
@@ -179,7 +180,17 @@ import { UpdatePrompt } from './update-prompt';
 import { watchCompact } from './compact';
 import { controlArt } from './control-art';
 import { W } from './projection';
-import { cursor, initialView, panel, reduce, tileOnScreen, type Tile, type ViewEvent, type ViewState } from './view';
+import {
+  activeUnitFacts,
+  cursor,
+  initialView,
+  panel,
+  reduce,
+  tileOnScreen,
+  type Tile,
+  type ViewEvent,
+  type ViewState,
+} from './view';
 import type { GuiEvents, GuiHandlers, PopupEvent, ReportView } from './webgui';
 
 declare global {
@@ -873,14 +884,29 @@ let menuReady = false;
 let switchMode = hubParent() !== null;
 let standaloneScanMode: SwitchAccess['mode'] = 'auto';
 let mapBrowse: MapBrowse | null = null;
+type UnitPage =
+  | { kind: 'move' | 'diagonal'; unit: string; origin: Tile }
+  | { kind: 'tile' }
+  | { kind: 'select'; menu: MenuData | null; page: number }
+  | { kind: 'route'; unit: string; path: PathStep[] | null };
+let unitPage: UnitPage | null = null;
+let switchBusy = false;
+let switchOrderSerial = 0;
+function setUnitPage(next: UnitPage | null) {
+  const clear = unitPage?.kind === 'route' && next?.kind !== 'route';
+  unitPage = next;
+  if (clear) dispatch({ k: 'preview', path: null });
+  else renderSide();
+}
 function setMapBrowse(next: MapBrowse | null) {
+  if (unitPage) setUnitPage(null);
   mapBrowse = next;
   dispatch({ k: 'inspect', at: next?.tile ?? null });
 }
 function disableSwitchMode() {
   switchMode = false;
   if (mapBrowse) setMapBrowse(null);
-  else renderSide();
+  else setUnitPage(null);
 }
 function switchAccess(draw: () => void): SwitchAccess {
   return {
@@ -1177,25 +1203,164 @@ const overlays = document.getElementById('overlays')!;
 const gameBox = document.getElementById('game')!;
 /** FreeCol's InfoPanel at the map's bottom-right (info-panel.tsx), one of the map controls with the minimap. */
 const infoRoot = createRoot(document.getElementById('info-panel-host')!);
+// Every switch command waits until the engine sends its final map and the movement animation settles.
+function switchOrder(run: () => void, unit?: string) {
+  if (switchBusy || !lastTurn?.ourTurn || !gotoClient || (unit && gotoClient.activeUnitId() !== unit)) return;
+  switchBusy = true;
+  switchOrderSerial++;
+  if (mapBrowse) setMapBrowse(null);
+  else setUnitPage(null);
+  try {
+    run();
+  } catch (e) {
+    switchBusy = false;
+    renderSide();
+    throw e;
+  }
+}
+function visibleUnitMenu(tile: Tile) {
+  if (!lastMap || lastMap.seen[tile[1] * lastMap.w + tile[0]] !== '1' || !menuClient) return null;
+  return parseMenu(menuClient.tileMenu(...tile));
+}
+function planSwitchRoute(unit: string, tile: Tile) {
+  const path =
+    gotoClient && gotoClient.activeUnitId() === unit
+      ? (JSON.parse(gotoClient.pathToUnit(unit, ...tile)) as PathStep[] | null)
+      : null;
+  // A preview that does not end on the selected tile is not an actionable route.
+  const usable = routeArrival(path, tile) !== null ? path : null;
+  unitPage = { kind: 'route', unit, path: usable };
+  dispatch({ k: 'preview', path: usable });
+}
+function unitPageActions(): SwitchContext['actions'] {
+  const page = unitPage;
+  const m = lastMap;
+  if (!page || !m) return [];
+  const action = (id: string, label: string, run: () => void, enabled = true) => ({ id, label, run, enabled });
+  const back = (run: () => void) => action('unit-back', 'Back', run);
+  const active = view.active;
+  if (page.kind === 'move' || page.kind === 'diagonal') {
+    const move = (direction: Direction) => {
+      if (
+        view.active?.unit !== page.unit ||
+        !samePosition(view.active.tile, page.origin) ||
+        !canStep(activeUnitFacts(view), view.active.tile)
+      )
+        return;
+      switchOrder(() => runCommand({ k: 'move', direction }), page.unit);
+    };
+    const directions = movementActions(m, page.origin, page.kind === 'diagonal', move);
+    return page.kind === 'move'
+      ? [
+          ...directions,
+          action('move-diagonal', 'Diagonal directions', () => setUnitPage({ ...page, kind: 'diagonal' })),
+          back(() => setUnitPage(null)),
+        ]
+      : [...directions, back(() => setUnitPage({ ...page, kind: 'move' }))];
+  }
+  const tile = mapBrowse?.tile;
+  if (!tile) return [back(() => setUnitPage(null))];
+  switch (page.kind) {
+    case 'tile':
+      return [
+        action(
+          'select-here',
+          'Choose unit here',
+          () => setUnitPage({ kind: 'select', menu: visibleUnitMenu(tile), page: 0 }),
+          m.seen[tile[1] * m.w + tile[0]] === '1',
+        ),
+        action(
+          'plan-route',
+          'Plan route here',
+          () => {
+            if (active) planSwitchRoute(active.unit, tile);
+          },
+          !!active?.tile && !samePosition(active.tile, tile),
+        ),
+        back(() => setUnitPage(null)),
+      ];
+    case 'select':
+      return [
+        ...selectionActions(
+          page.menu,
+          page.page,
+          (id) => {
+            if (!unitChoices(visibleUnitMenu(tile)).some((e) => e.id === id)) {
+              setUnitPage({ kind: 'select', menu: visibleUnitMenu(tile), page: 0 });
+              return;
+            }
+            switchOrder(() => runMenuEntry(id));
+          },
+          (n) => setUnitPage({ ...page, page: n }),
+        ),
+        back(() => setUnitPage({ kind: 'tile' })),
+      ];
+    case 'route':
+      return [
+        action(
+          'confirm-route',
+          'Follow route',
+          () => {
+            if (!gotoClient || view.active?.unit !== page.unit || gotoClient.activeUnitId() !== page.unit) return;
+            const fresh = JSON.parse(gotoClient.pathToUnit(page.unit, ...tile)) as PathStep[] | null;
+            if (JSON.stringify(fresh) !== JSON.stringify(page.path)) {
+              planSwitchRoute(page.unit, tile);
+              return;
+            }
+            if (routeArrival(fresh, tile) === null) return;
+            switchOrder(() => gotoClient?.goToUnit(page.unit, ...tile), page.unit);
+          },
+          routeArrival(page.path, tile) !== null,
+        ),
+        back(() => setUnitPage({ kind: 'tile' })),
+      ];
+  }
+}
 // Read the live engine/UI context at selection time, not just the last React render.
 function switchContext(): SwitchContext {
   const blocked = panelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
   const ourTurn = menuReady && !!lastTurn?.ourTurn;
-  const active = view.active !== null;
-  const key = [lastTurn?.turn, ourTurn, view.active?.unit];
-  if (mapBrowse && lastMap) {
+  const active = view.active;
+  const unit = activeUnitFacts(view);
+  const key = [lastTurn?.turn, ourTurn, active?.unit, active?.tile, unit?.moves];
+  if (unitPage && lastMap)
     return {
-      key: JSON.stringify([...key, mapBrowse, view.zoom]),
+      key: JSON.stringify([...key, unitPage, mapBrowse]),
       blocked,
-      actions: browseActions(lastMap, mapBrowse, view.zoom, setMapBrowse, (steps) => menuActions().zoom(steps)),
+      busy: switchBusy,
+      actions: unitPageActions(),
     };
+  if (mapBrowse && lastMap) {
+    const actions = browseActions(lastMap, mapBrowse, view.zoom, setMapBrowse, (steps) => menuActions().zoom(steps));
+    if (mapBrowse.page === 'map')
+      actions.splice(actions.length - 1, 0, {
+        id: 'tile-units',
+        label: 'Units and routes here',
+        enabled: ourTurn,
+        run: () => setUnitPage({ kind: 'tile' }),
+      });
+    return { key: JSON.stringify([...key, mapBrowse, view.zoom]), blocked, busy: switchBusy, actions };
   }
   return {
     key: JSON.stringify(key),
     blocked,
+    busy: switchBusy,
     actions: [
-      { id: 'next', label: 'Next unit', enabled: ourTurn && active, run: () => runCommand({ k: 'nextUnit' }) },
-      { id: 'centre', label: 'Centre on unit', enabled: active, run: () => menuActions().centreOnUnit() },
+      {
+        id: 'next',
+        label: 'Next unit',
+        enabled: ourTurn && !!active,
+        run: () => switchOrder(() => runCommand({ k: 'nextUnit' }), active?.unit),
+      },
+      { id: 'centre', label: 'Centre on unit', enabled: !!active, run: () => menuActions().centreOnUnit() },
+      {
+        id: 'move-unit',
+        label: 'Move unit',
+        enabled: ourTurn && canStep(unit, active?.tile),
+        run: () => {
+          if (active?.tile) setUnitPage({ kind: 'move', unit: active.unit, origin: active.tile });
+        },
+      },
       {
         id: 'map',
         label: 'Explore map',
@@ -1208,7 +1373,7 @@ function switchContext(): SwitchContext {
         id: 'end',
         label: 'End turn (all units done)',
         enabled: ourTurn && isIdle(noUnitHeard, lastTurn),
-        run: () => runCommand({ k: 'endTurn' }),
+        run: () => switchOrder(() => runCommand({ k: 'endTurn' })),
       },
     ],
   };
@@ -1431,6 +1596,26 @@ function renderSide() {
                 readContext={switchContext}
                 close={disableSwitchMode}
               >
+                {activeUnitFacts(view) && (
+                  <div data-switch-active-unit={view.active?.unit} aria-live="polite">
+                    {activeUnitFacts(view)?.label} · {activeUnitFacts(view)?.status}
+                  </div>
+                )}
+                {unitPage && (
+                  <div data-switch-unit-page={unitPage.kind} aria-live="polite">
+                    {unitPage.kind === 'select'
+                      ? unitChoices(unitPage.menu).length
+                        ? `Choose your unit · page ${unitPage.page + 1}`
+                        : 'No selectable units on this tile.'
+                      : unitPage.kind === 'route' && mapBrowse
+                        ? routeArrival(unitPage.path, mapBrowse.tile) === null
+                          ? 'No route to this tile.'
+                          : `Route preview · ${routeArrival(unitPage.path, mapBrowse.tile) === 0 ? 'This turn' : `Estimated ${routeArrival(unitPage.path, mapBrowse.tile)} turns`}`
+                        : unitPage.kind === 'tile'
+                          ? 'Choose a unit or plan a route.'
+                          : 'Choose movement direction.'}
+                  </div>
+                )}
                 {mapBrowse && lastMap && (
                   <div
                     data-switch-map-page={mapBrowse.page}
@@ -1599,8 +1784,10 @@ const gui: GuiHandlers = {
   events: {
     activeUnit: (e) => {
       // The Engine says which orders the active unit can take now.
-      if (mapBrowse && (e.unit !== view.active?.unit || e.at?.join(',') !== view.active?.tile?.join(',')))
-        setMapBrowse(null);
+      if (e.unit !== view.active?.unit || e.at?.join(',') !== view.active?.tile?.join(',')) {
+        if (mapBrowse) setMapBrowse(null);
+        else if (unitPage) setUnitPage(null);
+      }
       side.orders = e.orders;
       side.route = e.route;
       // Another unit (or none) takes the camera off the one that slides: it waits until that one has slid.
@@ -1617,6 +1804,7 @@ const gui: GuiHandlers = {
     mover: (e) => moverHold.push(e),
     selectedTile: (e) => {
       if (mapBrowse) setMapBrowse(null);
+      else if (unitPage) setUnitPage(null);
       const always = pageOption(prefs, 'model.option.alwaysCenter');
       viewChanges.change(() => dispatch({ k: 'selectedTile', ...e, always }), true);
     },
@@ -1726,7 +1914,10 @@ function drawMap(m: MapView) {
   if (banner?.kind === 'ai' && pageOption(prefs, 'model.option.disableGrayLayer')) banner = null;
   const newTurn = lastTurn?.turn !== m.turn;
   lastTurn = m;
-  if (mapBrowse && newTurn) setMapBrowse(null);
+  if (newTurn || !m.ourTurn) {
+    if (mapBrowse) setMapBrowse(null);
+    else if (unitPage) setUnitPage(null);
+  }
   if (newTurn) refreshOverlay();
   autoEndTurn();
   // The first map is the game as loaded or started; each one after it is play the saves do not hold yet.
@@ -1739,6 +1930,16 @@ function drawMap(m: MapView) {
   viewChanges.change(() => dispatch({ k: 'map', map: m }), false);
   pullColonies();
   drawn = map.draw(m);
+  if (switchBusy) {
+    const serial = switchOrderSerial;
+    void drawn
+      .then(() => window.fcSettled?.())
+      .finally(() => {
+        if (switchOrderSerial !== serial) return;
+        switchBusy = false;
+        renderSide();
+      });
+  }
   if (!mapShown) {
     mapShown = true;
     void drawn.finally(() => boot.finish('map'));
@@ -2387,6 +2588,10 @@ async function run() {
           debugNote = `Failed: ${detail}`;
           return renderSide();
         case 'commandFailed':
+          if (switchBusy) {
+            switchBusy = false;
+            renderSide();
+          }
           return; // on the banner, above
       }
     },

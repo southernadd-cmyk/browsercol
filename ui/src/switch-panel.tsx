@@ -15,6 +15,7 @@ export type SwitchAction = {
 export type SwitchContext = {
   key: string;
   blocked: boolean;
+  busy?: boolean;
   actions: readonly SwitchAction[];
 };
 
@@ -36,7 +37,7 @@ type Props = {
 
 // A context key includes the current game turn and unit, as well as the enabled action set.
 function signature(context: SwitchContext) {
-  return JSON.stringify([context.key, context.blocked, context.actions.map((a) => [a.id, a.enabled])]);
+  return JSON.stringify([context.key, context.blocked, !!context.busy, context.actions.map((a) => [a.id, a.enabled])]);
 }
 
 export function SwitchPanel({ context, readContext, close, access, children }: Props) {
@@ -60,7 +61,7 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
         ]),
     { id: 'exit', label: 'Switch controls off', enabled: true, run: close },
   ];
-  const enabled = context.blocked ? [] : choices.filter((a) => a.enabled);
+  const enabled = context.blocked || context.busy ? [] : choices.filter((a) => a.enabled);
   const current = useRef({ key, enabled, readContext, mode });
   const controller = useRef<ReturnType<typeof attachSwitchInput> | null>(null);
   const initial = useRef({ mode, prefs });
@@ -121,15 +122,17 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
 
   const status = context.blocked
     ? 'Dialog open. Map scanning paused; use the dialog controls.'
-    : state.parked
-      ? 'Parked. Enter resumes.'
-      : state.braked
-        ? 'Braked. Space resumes; Enter selects a highlighted choice.'
-        : highlighted
-          ? 'Highlighted: ' + enabled[state.index]?.label
-          : 'Neutral stop. No action selected.';
+    : context.busy
+      ? 'Waiting for the game to finish the command.'
+      : state.parked
+        ? 'Parked. Enter resumes.'
+        : state.braked
+          ? 'Braked. Space resumes; Enter selects a highlighted choice.'
+          : highlighted
+            ? 'Highlighted: ' + enabled[state.index]?.label
+            : 'Neutral stop. No action selected.';
   const choose = (action: SwitchAction) => {
-    if (!context.blocked && signature(readContext()) === key && action.enabled) {
+    if (!context.blocked && !context.busy && signature(readContext()) === key && action.enabled) {
       controller.current?.dispatch({ type: 'reset', count: enabled.length });
       action.run();
     }
@@ -162,7 +165,7 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
             type="button"
             key={action.id}
             data-switch-action={action.id}
-            disabled={context.blocked || !action.enabled}
+            disabled={context.blocked || context.busy || !action.enabled}
             data-scan-highlight={highlighted === action.id || undefined}
             onClick={() => choose(action)}
           >

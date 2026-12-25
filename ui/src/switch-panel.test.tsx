@@ -95,6 +95,23 @@ describe('visible switch controls', () => {
     expect(screen.getByRole('status').textContent).toContain('Neutral');
   });
 
+  it('consumes both switches while a command settles and restarts neutral', () => {
+    const { run, update } = setup();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    update({ busy: true });
+    expect(screen.getByRole('status').textContent).toContain('Waiting for the game');
+    expect(fireEvent.keyDown(window, { code: 'Enter' })).toBe(false);
+    fireEvent.keyUp(window, { code: 'Enter' });
+    press('Space');
+    expect(run).not.toHaveBeenCalled();
+    update({ busy: false });
+    press('Enter');
+    expect(run).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toContain('Neutral');
+  });
+
   it('pauses for a dialog, never activates map actions, and restarts at neutral after it closes', () => {
     const { run, update } = setup();
     act(() => {

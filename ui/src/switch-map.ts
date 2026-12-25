@@ -16,7 +16,9 @@ const midpoint = (r: Region): Tile => [Math.floor((r.x0 + r.x1) / 2), Math.floor
 const single = (r: Region) => r.x0 === r.x1 && r.y0 === r.y1;
 
 export function initialBrowse(m: Size, v: ViewState): MapBrowse {
-  const position = v.selected ?? v.active?.tile ?? projection.tileAt(m.w, m.h, ...v.centre);
+  const position =
+    (v.mode === 'terrain' ? (v.selected ?? v.active?.tile) : (v.active?.tile ?? v.selected)) ??
+    projection.tileAt(m.w, m.h, ...v.centre);
   return {
     tile: position && within(m, position) ? position : [Math.floor(m.w / 2), Math.floor(m.h / 2)],
     page: 'map',

@@ -38,7 +38,8 @@ describe('switch map navigation', () => {
       selected: [2, 3] as [number, number],
       active: { unit: 'unit:1', tile: [1, 1] as [number, number] },
     };
-    expect(initialBrowse(size, v).tile).toEqual([2, 3]);
+    expect(initialBrowse(size, v).tile).toEqual([1, 1]);
+    expect(initialBrowse(size, { ...v, mode: 'terrain' }).tile).toEqual([2, 3]);
     const viewed = reduce(v, { k: 'inspect', at: [5, 7] });
     expect(cursor(viewed)).toEqual({ at: [5, 7], kind: 'tile' });
     expect(viewed.active).toBe(v.active);

@@ -1344,7 +1344,7 @@ function switchContext(): SwitchContext {
   const dialog = dialogQueue.current();
   const covered = otherPanelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
   if (dialog && !covered) {
-    const question = colonyContext(dialog, switchFounding, dialogQueue.current, colonyMoves.close);
+    const question = colonyContext(dialog, switchFounding, dialogQueue.current, (id) => colonyMoves.close(id));
     if (question) return question;
   }
   const blocked = covered || dialog !== null;

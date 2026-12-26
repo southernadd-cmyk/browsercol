@@ -46,6 +46,7 @@
     --z-tag: 20; /* The beta tag in the page's corner, under the menu bar */
     --z-menubar: 30; /* The menu bar and its menus, over the map and the side panel */
     --z-window: 40; /* Every window (.modal) */
+    --z-switch-dialog: 41; /* Switch answers above a game's dialog */
     --z-menubar-raised: 50; /* The menu bar while a window leaves it uncovered (Europe: the gold is read there) */
     --z-start: 60; /* The start screen */
     --z-start-tag: 70; /* The beta tag and the offline copy's word over the start screen */

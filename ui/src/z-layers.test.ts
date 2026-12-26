@@ -14,6 +14,7 @@ const LAYERS = [
   '--z-tag',
   '--z-menubar',
   '--z-window',
+  '--z-switch-dialog',
   '--z-menubar-raised',
   '--z-start',
   '--z-start-tag',
@@ -39,6 +40,7 @@ const USERS: Record<string, string[]> = {
   '--z-tag': ['./feedback.css: .beta-tag.corner'],
   '--z-menubar': ['index.html: #menubar'],
   '--z-window': ['./modal.css: .modal'],
+  '--z-switch-dialog': ['./switch-panel.css: .switch-panel[data-switch-dialog]'],
   '--z-menubar-raised': ["./europe-panel.css: body:has(.dialog[data-kind='europe']:not([data-sheet])) #menubar"],
   '--z-start': ['./start-window.css: .start'],
   '--z-start-tag': [

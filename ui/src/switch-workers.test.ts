@@ -1,34 +1,23 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { colonist as person, jamestown, tile } from './colony-fixture';
 import { dialogs } from './dialogs';
 import { workerMenu } from './switch-workers';
 import { createScanner, scan, type ScanMode } from './switchScanner';
 import type { ColonyView } from './webgui';
 
-const person = (id: string) => ({ id, name: 'Colonist', keys: [] });
-const tile = (id: string) => ({
-  id,
-  name: 'Plains',
-  at: [4, 3] as [number, number],
-  centre: false,
-  taken: false,
-  natives: false,
-  workers: [] as ReturnType<typeof person>[],
-});
-
 function setup() {
   const queue = dialogs();
   const calls: string[][] = [];
-  const hall = { id: 'hall', name: 'Town hall', capacity: 2, workers: [person('one')], site: false };
-  const c = {
-    id: 'city',
-    name: 'Plymouth',
+  const hall = { ...jamestown.buildings[0], id: 'hall', capacity: 2, workers: [person('one')] };
+  const c: ColonyView = {
+    ...jamestown,
     readOnly: false,
     tiles: [
-      tile('north'),
-      { ...tile('centre'), centre: true },
-      { ...tile('blocked'), taken: true },
-      { ...tile('farm'), workers: [person('two')] },
-      { ...tile('claim'), natives: true },
+      tile(0, 0, { id: 'north' }),
+      tile(1, 1, { id: 'centre', centre: true }),
+      tile(2, 0, { id: 'blocked', taken: true }),
+      tile(0, 1, { id: 'farm', workers: [person('two')] }),
+      tile(1, 0, { id: 'claim', natives: true }),
     ],
     buildings: [
       hall,
@@ -36,7 +25,7 @@ function setup() {
       { ...hall, site: true, id: null },
     ],
     outside: { title: 'Outside', units: [person('four')] },
-  } as ColonyView;
+  };
   let turn = true;
   const menu = workerMenu(
     queue.current,

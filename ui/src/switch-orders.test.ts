@@ -5,7 +5,7 @@ import { createScanner, scan } from './switchScanner';
 
 const unit: OrdersPage = { kind: 'orders', unit: 'unit:1', origin: [3, 2], group: 'unit' };
 
-function setup(orders: string[]) {
+function setup(orders: string[], vacant = () => true) {
   let page: OrdersPage | null = unit;
   let available: string[] | null = orders;
   const issued: Command[] = [];
@@ -17,6 +17,7 @@ function setup(orders: string[]) {
       () => (page === current ? available : null),
       (next) => (page = next),
       (command) => issued.push(command),
+      vacant,
     );
   };
   return {
@@ -34,8 +35,26 @@ function setup(orders: string[]) {
 }
 
 describe('switch unit orders', () => {
-  it('uses engine availability and never offers disband, founding or cargo shortcuts', () => {
-    const menu = setup(['fortify', 'skip', 'disband', 'buildColony', 'load', 'unload']);
+  it('requires a vacant site and a live founding order at confirmation', () => {
+    let empty = true;
+    const menu = setup(['buildColony'], () => empty);
+    menu.action('order-buildColony').run();
+    const confirm = menu.action('confirm-buildColony');
+    expect(menu.enabled()).toEqual(['orders-back', 'confirm-buildColony']);
+    empty = false;
+    confirm.run();
+    expect(menu.enabled()).toEqual(['orders-back']);
+    empty = true;
+    menu.change([]);
+    confirm.run();
+    expect(menu.issued).toEqual([]);
+    menu.change(['buildColony']);
+    menu.action('confirm-buildColony').run();
+    expect(menu.issued).toEqual([{ k: 'buildColony' }]);
+  });
+
+  it('uses engine availability and never offers disband or cargo shortcuts', () => {
+    const menu = setup(['fortify', 'skip', 'disband', 'load', 'unload']);
     expect(menu.enabled()).toEqual(['order-skip', 'order-fortify', 'order-clearOrders', 'orders-back']);
     menu.action('order-sentry').run();
     expect(menu.page()).toBe(unit);

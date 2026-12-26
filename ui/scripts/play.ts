@@ -1542,9 +1542,12 @@ async function play(page: Page, url: string) {
   await following(m, 'at the start');
 
   // The opt-in scanner must not turn a neutral Enter into the original game's End Turn.
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menuitemcheckbox', { name: 'Switch controls' }).focus();
-  await page.keyboard.press('Enter');
+  const enableScanner = async () => {
+    await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Switch controls' }).focus();
+    await page.keyboard.press('Enter');
+  };
+  await enableScanner();
   const scanner = page.getByRole('region', { name: 'Switch controls' });
   await scanner.waitFor({ label: 'switch panel opens' });
   await scanner.getByRole('button', { name: 'Use two switches' }).click();
@@ -1585,8 +1588,11 @@ async function play(page: Page, url: string) {
   if (!bounds || !viewport || bounds.y + bounds.height > viewport.height + 1) {
     throw new Error('switch panel does not fit in the viewport');
   }
-  await scanner.getByRole('button', { name: 'Switch controls off' }).click();
-  await scanner.waitFor({ state: 'detached', label: 'switch panel exits' });
+  const exitScanner = async () => {
+    await scanner.getByRole('button', { name: 'Switch controls off' }).click();
+    await scanner.waitFor({ state: 'detached', label: 'switch panel exits' });
+  };
+  await exitScanner();
   console.log('  switch controls: neutral, manual highlight, command, layout and exit');
   await resize();
   await widenSide();
@@ -1647,7 +1653,25 @@ async function play(page: Page, url: string) {
   if (!same(m.active, land)) throw new Error(`clicking ${label(land)} selected ${label(m.active)}`);
   await following(m, 'after selecting a unit');
   const founder = m.activeUnit!.id;
-  m = await act(() => pressKey('b'));
+  // Keep the real name question and colony panel out of the automatic answerer's hands.
+  await enableScanner();
+  await scanner.waitFor({ label: 'switch panel reopens' });
+  await page.waitForFunction(() => document.querySelector('[data-switch-mode="manual"]'));
+  await scanTo('unit-orders');
+  await scanTo('order-buildColony');
+  await scanTo('orders-back');
+  if ((await view()).activeUnit?.id !== founder) throw new Error('review changed the founding unit');
+  await scanTo('order-buildColony');
+  await page.evaluate(() => (window.__hold = 'input,colony'));
+  m = await act(async () => {
+    await scanTo('confirm-buildColony');
+    await scanner.locator('[data-switch-action="colony-name"]').waitFor({ label: 'suggested colony name' });
+    await scanTo('colony-name');
+    await scanner.locator('[data-switch-action="colony-close"]').waitFor({ label: 'switch exit from colony' });
+    await scanTo('colony-close');
+  });
+  await page.evaluate(() => (window.__hold = null));
+  await exitScanner();
   if (!at(m.settlements, land!)) throw new Error(`no colony at ${label(land)}`);
   // The controller opens the colony panel after founding, with the founder working in the colony.
   const panelShowsFounder = await page

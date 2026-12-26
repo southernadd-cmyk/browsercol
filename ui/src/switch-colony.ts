@@ -1,0 +1,69 @@
+import type { Dialog } from './dialogs';
+import type { SwitchAction, SwitchContext } from './switch-panel';
+
+// Keep the existing scanner alive while the engine waits for a reply. A new
+// question, even one with the same buttons, always starts from neutral.
+export function colonyContext(
+  dialog: Dialog,
+  founding: boolean,
+  current: () => Dialog | null,
+  close: (id: string) => void,
+): SwitchContext | null {
+  const action = (id: string, label: string, run: () => void, enabled = true): SwitchAction => ({
+    id: 'colony-' + id,
+    label,
+    enabled,
+    run: () => {
+      if (enabled && current() === dialog) run();
+    },
+  });
+  const panel = (prompt: string, actions: SwitchAction[]): SwitchContext => ({
+    key: JSON.stringify(['colony', dialog.id, dialog.kind, prompt]),
+    blocked: false,
+    prompt,
+    actions,
+  });
+
+  // The panel may arrive after the final map. Use the same close request as the
+  // colony's own button, so the engine can still ask about an unfinished queue.
+  if (dialog.kind === 'colony') {
+    const { name, id } = dialog.event;
+    return panel(name, [action('close', 'Return to map', () => close(id))]);
+  }
+  if (!founding) return null;
+  switch (dialog.kind) {
+    case 'confirm': {
+      const { text, ok, cancel } = dialog.ask;
+      return panel(text, [
+        action('cancel', cancel ?? 'Cancel', () => dialog.done(false)),
+        ...(ok === null ? [] : [action('accept', ok, () => dialog.done(true))]),
+      ]);
+    }
+    case 'choice': {
+      const { text, choices, cancel, onlyMine } = dialog.ask;
+      if (onlyMine !== undefined) return null;
+      const cancelIndex = choices.findIndex((c) => c.cancel && c.enabled);
+      const buttons = choices.flatMap((c, index) =>
+        c.cancel ? [] : [action('option-' + index, c.text, () => dialog.done(index), c.enabled)],
+      );
+      const back = cancelIndex < 0 ? cancel : choices[cancelIndex].text;
+      if (back !== null) {
+        buttons.unshift(action('cancel', back, () => dialog.done(cancelIndex < 0 ? null : cancelIndex)));
+      }
+      return panel(text, buttons);
+    }
+    case 'input': {
+      const { text, value, cancel } = dialog.ask;
+      const name = value?.trim() ?? '';
+      return panel(text, [
+        action('cancel', cancel ?? 'Cancel', () => dialog.done(null)),
+        action('name', name ? 'Use name: ' + name : 'No suggested name', () => dialog.done(name), !!name),
+      ]);
+    }
+    case 'information':
+    case 'error':
+      return panel(dialog.event.text, [action('ok', dialog.event.ok, () => dialog.done())]);
+    default:
+      return null;
+  }
+}

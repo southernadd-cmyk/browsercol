@@ -2,7 +2,7 @@ import { orderOf, type Command } from './input';
 import type { Tile } from './projection';
 import type { SwitchAction } from './switch-panel';
 
-const standing = ['skip', 'fortify', 'sentry', 'clearOrders'] as const;
+const standing = ['skip', 'fortify', 'sentry', 'clearOrders', 'buildColony'] as const;
 const work = ['road', 'plow', 'clearForest'] as const;
 type Order = (typeof standing)[number] | (typeof work)[number];
 const labels: Record<Order, string> = {
@@ -10,6 +10,7 @@ const labels: Record<Order, string> = {
   fortify: 'Fortify',
   sentry: 'Stand guard',
   clearOrders: 'Clear orders',
+  buildColony: 'Found colony',
   road: 'Build road',
   plow: 'Plough field',
   clearForest: 'Clear forest',
@@ -35,10 +36,11 @@ export function orderActions(
   available: () => readonly string[] | null,
   navigate: (next: OrdersPage | null) => void,
   issue: (command: Command) => void,
+  vacant: () => boolean,
 ): SwitchAction[] {
   const allowed = (k: Order) => {
     const orders = available();
-    if (!orders) return false;
+    if (!orders || (k === 'buildColony' && !vacant())) return false;
     if (k === 'clearOrders') return true;
     const name = orderOf({ k });
     return name !== null && orders.includes(name);

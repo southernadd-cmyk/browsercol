@@ -16,6 +16,7 @@ export type SwitchContext = {
   key: string;
   blocked: boolean;
   busy?: boolean;
+  prompt?: string;
   actions: readonly SwitchAction[];
 };
 
@@ -142,6 +143,7 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
       className="switch-panel"
       aria-label="Switch controls"
       data-switch-mode={mode}
+      data-switch-dialog={context.prompt !== undefined || undefined}
       data-switch-contrast={prefs.highContrast || undefined}
       data-switch-large={prefs.largeText || undefined}
       data-switch-reduced={prefs.reducedMotion || undefined}
@@ -156,7 +158,7 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
         </span>
         <span role="status">{status}</span>
       </div>
-      {children}
+      {context.prompt === undefined ? children : <div role="alert">{context.prompt}</div>}
       <div className="switch-choices">
         {choices.map((action) => (
           <button

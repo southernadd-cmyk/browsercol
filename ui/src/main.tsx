@@ -156,6 +156,7 @@ import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
+import { colonyContext } from './switch-colony';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
 import { orderActions, orderPrompt, type OrdersPage } from './switch-orders';
 import { canStep, movementActions, routeArrival, samePosition, selectionActions, unitChoices } from './switch-units';
@@ -610,14 +611,9 @@ function askToSave(then: 'save' | 'saveAndExit') {
     });
 }
 /** FreeCol's isPanelShowing: a window is open over the map. */
-const panelShowing = () =>
-  dialogQueue.current() !== null ||
-  prefsOpen ||
-  creditsOpen ||
-  logText !== null ||
-  openOpen ||
-  saveDialog !== null ||
-  feedbackOpen();
+const otherPanelShowing = () =>
+  prefsOpen || creditsOpen || logText !== null || openOpen || saveDialog !== null || feedbackOpen();
+const panelShowing = () => dialogQueue.current() !== null || otherPanelShowing();
 /** Whether a window was open at the last render, to see it close (renderSide). */
 let windowWasOpen = false;
 /** Asks before the page is left with play since the last save (leave-guard.ts). */
@@ -893,6 +889,8 @@ type UnitPage =
   | { kind: 'route'; unit: string; path: PathStep[] | null };
 let unitPage: UnitPage | null = null;
 let switchBusy = false;
+// A founding order can ask several questions before the final map arrives.
+let switchFounding = false;
 let switchOrderSerial = 0;
 function setUnitPage(next: UnitPage | null) {
   const clear = unitPage?.kind === 'route' && next?.kind !== 'route';
@@ -907,6 +905,7 @@ function setMapBrowse(next: MapBrowse | null) {
 }
 function disableSwitchMode() {
   switchMode = false;
+  switchFounding = false;
   if (mapBrowse) setMapBrowse(null);
   else setUnitPage(null);
 }
@@ -1206,9 +1205,10 @@ const gameBox = document.getElementById('game')!;
 /** FreeCol's InfoPanel at the map's bottom-right (info-panel.tsx), one of the map controls with the minimap. */
 const infoRoot = createRoot(document.getElementById('info-panel-host')!);
 // Every switch command waits until the engine sends its final map and the movement animation settles.
-function switchOrder(run: () => void, unit?: string) {
+function switchOrder(run: () => void, unit?: string, founding = false) {
   if (switchBusy || !lastTurn?.ourTurn || !gotoClient || (unit && gotoClient.activeUnitId() !== unit)) return;
   switchBusy = true;
+  switchFounding = founding;
   switchOrderSerial++;
   if (mapBrowse) setMapBrowse(null);
   else setUnitPage(null);
@@ -1216,6 +1216,7 @@ function switchOrder(run: () => void, unit?: string) {
     run();
   } catch (e) {
     switchBusy = false;
+    switchFounding = false;
     renderSide();
     throw e;
   }
@@ -1243,10 +1244,23 @@ function unitPageActions(): SwitchContext['actions'] {
   const active = view.active;
   if (page.kind === 'orders') {
     const available = () =>
-      unitPage === page && view.active?.unit === page.unit && samePosition(view.active.tile, page.origin)
+      unitPage === page &&
+      menuReady &&
+      !!lastTurn?.ourTurn &&
+      view.active?.unit === page.unit &&
+      samePosition(view.active.tile, page.origin)
         ? side.orders
         : null;
-    return orderActions(page, available, setUnitPage, (command) => switchOrder(() => runCommand(command), page.unit));
+    // BuildColonyAction can also join a settlement. Only offer founding on an unoccupied site.
+    const vacant = () =>
+      lastMap !== null && !lastMap.settlements.some((s) => s.x === page.origin[0] && s.y === page.origin[1]);
+    return orderActions(
+      page,
+      available,
+      setUnitPage,
+      (command) => switchOrder(() => runCommand(command), page.unit, command.k === 'buildColony'),
+      vacant,
+    );
   }
   if (page.kind === 'move' || page.kind === 'diagonal') {
     const move = (direction: Direction) => {
@@ -1327,7 +1341,13 @@ function unitPageActions(): SwitchContext['actions'] {
 }
 // Read the live engine/UI context at selection time, not just the last React render.
 function switchContext(): SwitchContext {
-  const blocked = panelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
+  const dialog = dialogQueue.current();
+  const covered = otherPanelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
+  if (dialog && !covered) {
+    const question = colonyContext(dialog, switchFounding, dialogQueue.current, colonyMoves.close);
+    if (question) return question;
+  }
+  const blocked = covered || dialog !== null;
   const ourTurn = menuReady && !!lastTurn?.ourTurn;
   const active = view.active;
   const unit = activeUnitFacts(view);
@@ -1620,6 +1640,9 @@ function renderSide() {
                 )}
                 {unitPage?.kind === 'orders' && (
                   <div data-switch-unit-page="orders" aria-live="polite">
+                    {unitPage.pending === 'buildColony' && lastMap && (
+                      <span>{describeBrowse(lastMap, { tile: unitPage.origin, regions: [], page: 'map' })} · </span>
+                    )}
                     {orderPrompt(unitPage)}
                   </div>
                 )}
@@ -1959,6 +1982,7 @@ function drawMap(m: MapView) {
       .finally(() => {
         if (switchOrderSerial !== serial) return;
         switchBusy = false;
+        switchFounding = false;
         renderSide();
       });
   }
@@ -2612,6 +2636,7 @@ async function run() {
         case 'commandFailed':
           if (switchBusy) {
             switchBusy = false;
+            switchFounding = false;
             renderSide();
           }
           return; // on the banner, above

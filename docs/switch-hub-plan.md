@@ -47,3 +47,6 @@ The switch panel shows the active unit and its remaining moves. Move unit offers
 
 ## BC06 — unit orders
 Unit orders offers Skip this turn, Fortify, Stand guard and Clear orders. Work on tile groups Build road, Plough field and Clear forest. The game supplies the available orders; Clear orders follows the ordinary active-unit menu. Each order opens a review with Back first. Confirmation rechecks the unit, tile and availability before using the normal command handler. Back returns to the previous group without issuing a command. Exploration encounters and any resulting game dialogs still need separate switch support. Founding, cargo, disbanding, physical switch verification and hub registration are not part of this change.
+
+## BC07 — founding a colony
+Unit orders → Found colony previews the current site and puts Back before confirmation. The engine must offer the order both times, on the same active unit and unoccupied tile. Existing settlements are excluded because the same command can join one. Site warnings, land choices and the proposed colony name use the game's own answers. A player can accept the suggested name or cancel. Custom text uses the ordinary dialog. Return to map requests a normal colony panel close. Worker assignment and the rest of the colony controls are BC08 and later. Physical switches and Hub registration remain outstanding.

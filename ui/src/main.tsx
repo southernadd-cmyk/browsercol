@@ -157,6 +157,7 @@ import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
 import { colonyContext } from './switch-colony';
+import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
 import { orderActions, orderPrompt, type OrdersPage } from './switch-orders';
 import { canStep, movementActions, routeArrival, samePosition, selectionActions, unitChoices } from './switch-units';
@@ -904,6 +905,7 @@ function setMapBrowse(next: MapBrowse | null) {
   dispatch({ k: 'inspect', at: next?.tile ?? null });
 }
 function disableSwitchMode() {
+  workerChoices.reset();
   switchMode = false;
   switchFounding = false;
   if (mapBrowse) setMapBrowse(null);
@@ -1189,7 +1191,16 @@ const contextMenus: ContextMenus = {
 watchCompact();
 lockEscapeInFullScreen(document, (navigator as { keyboard?: KeyboardLock }).keyboard, renderSide);
 // The menus' Save entries depend on whether a window is open.
-dialogQueue.subscribe(() => renderSide());
+const workerChoices = workerMenu(
+  dialogQueue.current,
+  () => menuReady && !!lastTurn?.ourTurn && !!colonyClient,
+  colonyMoves,
+  renderSide,
+);
+dialogQueue.subscribe(() => {
+  workerChoices.reset();
+  renderSide();
+});
 const sideRoot = createRoot(document.getElementById('side')!);
 /** Go To by taps (touch), made once the Go To deps exist; the order buttons ask it whether a destination is awaited. */
 let gotoPicker: GotoPicker | null = null;
@@ -1344,7 +1355,11 @@ function switchContext(): SwitchContext {
   const dialog = dialogQueue.current();
   const covered = otherPanelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
   if (dialog && !covered) {
-    const question = colonyContext(dialog, switchFounding, dialogQueue.current, (id) => colonyMoves.close(id));
+    const close = (id: string) => colonyMoves.close(id);
+    // A land claim or refusal can cover the colony. Never supply a name for a text field opened by hand.
+    const overColony = dialogQueue.under()?.kind === 'colony' && dialog.kind !== 'input';
+    const question = colonyContext(dialog, switchFounding || overColony, dialogQueue.current, close);
+    if (question && dialog.kind === 'colony') return workerChoices.read(dialog, question);
     if (question) return question;
   }
   const blocked = covered || dialog !== null;

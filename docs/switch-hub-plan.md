@@ -50,3 +50,6 @@ Unit orders offers Skip this turn, Fortify, Stand guard and Clear orders. Work o
 
 ## BC07 — founding a colony
 Unit orders → Found colony previews the current site and puts Back before confirmation. The engine must offer the order both times, on the same active unit and unoccupied tile. Existing settlements are excluded because the same command can join one. Site warnings, land choices and the proposed colony name use the game's own answers. A player can accept the suggested name or cancel. Custom text uses the ordinary dialog. Return to map requests a normal colony panel close. Worker assignment and the rest of the colony controls are BC08 and later. Physical switches and Hub registration remain outstanding.
+
+## BC08 — colony workers
+Workers lists colonists on tiles, in buildings and outside. Choose a worker, then an open tile, a building with room or Move outside. Back cancels before Confirm move. The game checks eligibility and land claims just as for dragging. A refreshed colony resets the choices. Read-only colonies have no worker commands. Changing goods, production planning, build queues and cargo are separate tasks. No physical-device or Hub sign-off yet.

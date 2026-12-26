@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vite-plus/test';
+import type { Command } from './input';
+import { orderActions, type OrdersPage } from './switch-orders';
+import { createScanner, scan } from './switchScanner';
+
+const unit: OrdersPage = { kind: 'orders', unit: 'unit:1', origin: [3, 2], group: 'unit' };
+
+function setup(orders: string[]) {
+  let page: OrdersPage | null = unit;
+  let available: string[] | null = orders;
+  const issued: Command[] = [];
+  const actions = () => {
+    const current = page;
+    if (!current) throw new Error('orders closed');
+    return orderActions(
+      current,
+      () => (page === current ? available : null),
+      (next) => (page = next),
+      (command) => issued.push(command),
+    );
+  };
+  return {
+    action: (id: string) => actions().find((a) => a.id === id)!,
+    enabled: () =>
+      actions()
+        .filter((a) => a.enabled)
+        .map((a) => a.id),
+    change: (next: string[] | null) => {
+      available = next;
+    },
+    page: () => page,
+    issued,
+  };
+}
+
+describe('switch unit orders', () => {
+  it('uses engine availability and never offers disband, founding or cargo shortcuts', () => {
+    const menu = setup(['fortify', 'skip', 'disband', 'buildColony', 'load', 'unload']);
+    expect(menu.enabled()).toEqual(['order-skip', 'order-fortify', 'order-clearOrders', 'orders-back']);
+    menu.action('order-sentry').run();
+    expect(menu.page()).toBe(unit);
+    expect(menu.issued).toEqual([]);
+  });
+
+  it('starts confirmation with Back and returns to the same work group without issuing an order', () => {
+    const menu = setup(['road']);
+    menu.action('tile-work').run();
+    expect(menu.enabled()).toEqual(['order-road', 'orders-back']);
+    menu.action('order-road').run();
+    expect(menu.enabled()).toEqual(['orders-back', 'confirm-road']);
+    menu.action('orders-back').run();
+    expect(menu.page()).toEqual({ ...unit, group: 'work' });
+    menu.action('orders-back').run();
+    expect(menu.page()).toEqual(unit);
+    menu.action('orders-back').run();
+    expect(menu.page()).toBeNull();
+    expect(menu.issued).toEqual([]);
+  });
+
+  it('issues only the reviewed command and ignores a callback from the previous page', () => {
+    const menu = setup(['road', 'plow', 'clearForest']);
+    menu.action('tile-work').run();
+    menu.action('order-road').run();
+    const old = menu.action('confirm-road');
+    menu.action('orders-back').run();
+    menu.action('order-clearForest').run();
+    old.run();
+    expect(menu.issued).toEqual([]);
+    menu.action('confirm-clearForest').run();
+    expect(menu.issued).toEqual([{ k: 'clearForest' }]);
+  });
+
+  it('rechecks availability when a highlighted order is selected and when confirmed', () => {
+    const menu = setup(['fortify']);
+    const choice = menu.action('order-fortify');
+    menu.change([]);
+    choice.run();
+    expect(menu.page()).toBe(unit);
+    menu.change(['fortify']);
+    menu.action('order-fortify').run();
+    const confirm = menu.action('confirm-fortify');
+    menu.change(['skip']);
+    expect(menu.enabled()).toEqual(['orders-back']);
+    confirm.run();
+    expect(menu.issued).toEqual([]);
+  });
+
+  it('only runs the chosen order after confirmation in either scan mode', () => {
+    for (const mode of ['auto', 'manual'] as const) {
+      const menu = setup(['skip', 'fortify']);
+      const choose = (id: string) => {
+        const ids = menu.enabled();
+        let state = createScanner(mode, ids.length);
+        expect(scan(state, { type: 'enter' }).selected).toBeNull();
+        for (let i = 0; i < ids.length; i++) {
+          state = scan(state, { type: mode === 'auto' ? 'tick' : 'space' }).state;
+          if (ids[state.index] === id) {
+            const { selected } = scan(state, { type: 'enter' });
+            expect(selected).toBe(i);
+            menu.action(id).run();
+            return;
+          }
+        }
+        throw new Error('Order not reachable: ' + id);
+      };
+      choose('order-fortify');
+      expect(menu.issued).toEqual([]);
+      choose('confirm-fortify');
+      expect(menu.issued).toEqual([{ k: 'fortify' }]);
+    }
+  });
+
+  it('allows clear orders only while the original unit is still active', () => {
+    const menu = setup([]);
+    menu.action('order-clearOrders').run();
+    const confirm = menu.action('confirm-clearOrders');
+    menu.change(null);
+    confirm.run();
+    expect(menu.issued).toEqual([]);
+    expect(menu.enabled()).toEqual(['orders-back']);
+    const fresh = setup([]);
+    fresh.action('order-clearOrders').run();
+    fresh.action('confirm-clearOrders').run();
+    expect(fresh.issued).toEqual([{ k: 'clearOrders' }]);
+  });
+});

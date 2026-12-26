@@ -1559,6 +1559,27 @@ async function play(page: Page, url: string) {
   if ((await view()).turn !== m.turn || !same((await view()).active, m.active)) {
     throw new Error('scanner fired an underlying game shortcut');
   }
+  // Navigate and cancel without consuming the start unit's turn. Skip disabled choices in either group.
+  const scanTo = async (id: string) => {
+    const target = scanner.locator('[data-switch-action="' + id + '"]');
+    if (await target.isDisabled()) throw new Error('unavailable switch choice: ' + id);
+    const count = await scanner.getByRole('button').count();
+    for (let i = 0; i <= count; i++) {
+      await page.keyboard.press('Space');
+      if ((await target.getAttribute('data-scan-highlight')) === 'true') {
+        await page.keyboard.press('Enter');
+        return;
+      }
+    }
+    throw new Error('switch scan missed ' + id);
+  };
+  await scanTo('unit-orders');
+  await scanTo('order-skip');
+  await page.keyboard.press('Enter');
+  await scanTo('orders-back');
+  await scanTo('orders-back');
+  if ((await view()).turn !== m.turn || !same((await view()).active, m.active))
+    throw new Error('cancelling a switch order changed the game');
   const bounds = await scanner.boundingBox();
   const viewport = page.viewportSize();
   if (!bounds || !viewport || bounds.y + bounds.height > viewport.height + 1) {

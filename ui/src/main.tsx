@@ -157,6 +157,7 @@ import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
+import { orderActions, orderPrompt, type OrdersPage } from './switch-orders';
 import { canStep, movementActions, routeArrival, samePosition, selectionActions, unitChoices } from './switch-units';
 import { MinimapPanel } from './minimap-panel';
 import { MapOrders, hasTouch } from './map-orders';
@@ -885,6 +886,7 @@ let switchMode = hubParent() !== null;
 let standaloneScanMode: SwitchAccess['mode'] = 'auto';
 let mapBrowse: MapBrowse | null = null;
 type UnitPage =
+  | OrdersPage
   | { kind: 'move' | 'diagonal'; unit: string; origin: Tile }
   | { kind: 'tile' }
   | { kind: 'select'; menu: MenuData | null; page: number }
@@ -1239,6 +1241,13 @@ function unitPageActions(): SwitchContext['actions'] {
   const action = (id: string, label: string, run: () => void, enabled = true) => ({ id, label, run, enabled });
   const back = (run: () => void) => action('unit-back', 'Back', run);
   const active = view.active;
+  if (page.kind === 'orders') {
+    const available = () =>
+      unitPage === page && view.active?.unit === page.unit && samePosition(view.active.tile, page.origin)
+        ? side.orders
+        : null;
+    return orderActions(page, available, setUnitPage, (command) => switchOrder(() => runCommand(command), page.unit));
+  }
   if (page.kind === 'move' || page.kind === 'diagonal') {
     const move = (direction: Direction) => {
       if (
@@ -1359,6 +1368,14 @@ function switchContext(): SwitchContext {
         enabled: ourTurn && canStep(unit, active?.tile),
         run: () => {
           if (active?.tile) setUnitPage({ kind: 'move', unit: active.unit, origin: active.tile });
+        },
+      },
+      {
+        id: 'unit-orders',
+        label: 'Unit orders',
+        enabled: ourTurn && !!active?.tile,
+        run: () => {
+          if (active?.tile) setUnitPage({ kind: 'orders', unit: active.unit, origin: active.tile, group: 'unit' });
         },
       },
       {
@@ -1601,7 +1618,12 @@ function renderSide() {
                     {activeUnitFacts(view)?.label} · {activeUnitFacts(view)?.status}
                   </div>
                 )}
-                {unitPage && (
+                {unitPage?.kind === 'orders' && (
+                  <div data-switch-unit-page="orders" aria-live="polite">
+                    {orderPrompt(unitPage)}
+                  </div>
+                )}
+                {unitPage && unitPage.kind !== 'orders' && (
                   <div data-switch-unit-page={unitPage.kind} aria-live="polite">
                     {unitPage.kind === 'select'
                       ? unitChoices(unitPage.menu).length

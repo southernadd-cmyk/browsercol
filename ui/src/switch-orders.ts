@@ -1,0 +1,86 @@
+import { orderOf, type Command } from './input';
+import type { Tile } from './projection';
+import type { SwitchAction } from './switch-panel';
+
+const standing = ['skip', 'fortify', 'sentry', 'clearOrders'] as const;
+const work = ['road', 'plow', 'clearForest'] as const;
+type Order = (typeof standing)[number] | (typeof work)[number];
+const labels: Record<Order, string> = {
+  skip: 'Skip this turn',
+  fortify: 'Fortify',
+  sentry: 'Stand guard',
+  clearOrders: 'Clear orders',
+  road: 'Build road',
+  plow: 'Plough field',
+  clearForest: 'Clear forest',
+};
+
+export type OrdersPage = {
+  kind: 'orders';
+  unit: string;
+  origin: Tile;
+  group: 'unit' | 'work';
+  pending?: Order;
+};
+
+export function orderPrompt(page: OrdersPage) {
+  if (page.pending) return `${labels[page.pending]}? Choose Back to cancel.`;
+  return page.group === 'unit' ? 'Choose a unit order.' : 'Choose work on this tile.';
+}
+
+// As in the Orders menu, Clear orders targets the active unit directly. All other
+// commands must appear in the engine's latest list, including at confirmation.
+export function orderActions(
+  page: OrdersPage,
+  available: () => readonly string[] | null,
+  navigate: (next: OrdersPage | null) => void,
+  issue: (command: Command) => void,
+): SwitchAction[] {
+  const allowed = (k: Order) => {
+    const orders = available();
+    if (!orders) return false;
+    if (k === 'clearOrders') return true;
+    const name = orderOf({ k });
+    return name !== null && orders.includes(name);
+  };
+  const back = (next: OrdersPage | null): SwitchAction => ({
+    id: 'orders-back',
+    label: 'Back',
+    enabled: true,
+    run: () => navigate(next),
+  });
+  const group: OrdersPage = { kind: 'orders', unit: page.unit, origin: page.origin, group: page.group };
+  const pending = page.pending;
+  if (pending) {
+    return [
+      back(group),
+      {
+        id: 'confirm-' + pending,
+        label: 'Confirm: ' + labels[pending],
+        enabled: allowed(pending),
+        run: () => {
+          if (allowed(pending)) issue({ k: pending });
+        },
+      },
+    ];
+  }
+  const choices = (page.group === 'unit' ? standing : work).map((k) => ({
+    id: 'order-' + k,
+    label: labels[k],
+    enabled: allowed(k),
+    run: () => {
+      if (allowed(k)) navigate({ ...group, pending: k });
+    },
+  }));
+  if (page.group === 'work') return [...choices, back({ ...group, group: 'unit' })];
+  return [
+    ...choices,
+    {
+      id: 'tile-work',
+      label: 'Work on tile',
+      enabled: work.some(allowed),
+      run: () => navigate({ ...group, group: 'work' }),
+    },
+    back(null),
+  ];
+}

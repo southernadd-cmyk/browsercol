@@ -2007,6 +2007,23 @@ async function play(page: Page, url: string) {
     throw new Error(`Europe's recruit, train or purchase list or its sail button is wrong: ${JSON.stringify(europe)}`);
   }
 
+  await noDialog('opening Europe with switches');
+  await enableScanner();
+  await page.waitForFunction(() => document.querySelector('[data-switch-mode="manual"]'));
+  await page.evaluate(() => (window.__hold = 'europe'));
+  await scanTo('europe');
+  // No ship is in port yet. Prices still work; no trade may be submitted.
+  await scanner.locator('[data-switch-action="trade-prices"]').waitFor({ label: 'switch market' });
+  const shipsInPort = scanner.locator('[data-switch-action="trade-ships"]');
+  if (!(await shipsInPort.isDisabled())) throw new Error('switch trading is available without a ship');
+  await scanTo('trade-prices');
+  await scanTo('trade-more');
+  await scanTo('trade-back');
+  await scanTo('trade-close');
+  await noDialog('leaving Europe with switches');
+  await page.evaluate(() => (window.__hold = null));
+  await exitScanner();
+
   // The Report menu's entries show the game's difficulty level and game options in the option editor, read-only.
   for (const [entry, kind] of [
     ['Show Difficulty Level', 'difficulty'],

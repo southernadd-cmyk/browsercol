@@ -1,0 +1,156 @@
+import type { Dialog } from './dialogs';
+import type { EuropeButtons } from './europe-client';
+import type { SwitchAction, SwitchContext } from './switch-panel';
+
+type Europe = Extract<Dialog, { kind: 'europe' }>;
+type Amount = Extract<Dialog, { kind: 'amount' }>;
+type Quote = { id: string; label: string; stack: number };
+type Page = {
+  offset: number;
+  prices?: boolean;
+  ship?: number;
+  side?: 'buy' | 'sell';
+  quote?: Quote;
+  quantity?: number;
+};
+
+const size = 4;
+
+function offers(e: Europe['event'], ship: number, side: 'buy' | 'sell'): Quote[] {
+  if (side === 'buy') {
+    return e.market
+      .filter((g) => g.enabled)
+      .map((g) => ({ id: g.id, label: g.name + ' · ' + g.buy + ' each', stack: 0 }));
+  }
+  const rows: Quote[] = [];
+  // A ship can have multiple stacks of the same type. Zero would sell the entire type.
+  for (const [i, c] of (e.inPort[ship].cargo ?? []).entries()) {
+    if (c.kind !== 'goods' || c.boycotted || c.amount <= 0) continue;
+    const goods = e.market.find((g) => g.id === c.id);
+    if (!goods?.enabled) continue;
+    const label = i + 1 + '. ' + c.name + ' × ' + c.amount + ' · ' + goods.sell + ' each before tax';
+    rows.push({ id: c.id, label, stack: c.amount });
+  }
+  return rows;
+}
+
+// A market refresh preserves the dialog id, not its prices, cargo or ship list.
+// Invalidate the review on every replacement, including a question over the panel.
+export function tradeMenu(
+  current: () => Dialog | null,
+  ourTurn: () => boolean,
+  moves: Pick<EuropeButtons, 'buy' | 'sell'>,
+  draw: () => void,
+) {
+  let page: Page | null = null;
+  const reset = () => {
+    page = null;
+  };
+  const read = (dialog: Europe | Amount): SwitchContext => {
+    const here = page;
+    const go = (next: Page | null) => {
+      page = next;
+      draw();
+    };
+    const button = (id: string, label: string, run: () => void, enabled = true): SwitchAction => ({
+      id: 'trade-' + id,
+      label,
+      enabled,
+      run: () => {
+        if (enabled && current() === dialog && page === here) run();
+      },
+    });
+    const panel = (prompt: string, actions: SwitchAction[]): SwitchContext => ({
+      key: JSON.stringify(['trade', dialog.id, dialog.kind, here, prompt]),
+      blocked: false,
+      prompt,
+      actions,
+    });
+    const back = (parent: Page | null) => button('back', 'Back', () => go(parent));
+    const offset = here?.offset ?? 0;
+    const more = (length: number) => {
+      if (length <= size) return [];
+      const next = offset + size >= length ? 0 : offset + size;
+      return [button('more', next ? 'More' : 'First page', () => go({ ...here, offset: next }))];
+    };
+    const home = { offset: 0 };
+    if (dialog.kind === 'amount') {
+      const { text, name, max, value, values, cancel } = dialog.ask;
+      const goods = name ?? 'goods';
+      const stop = button('cancel', cancel ?? 'Cancel', () => dialog.done(null));
+      if (!ourTurn()) return panel(text, [stop]);
+      const amount = here?.quantity;
+      if (amount !== undefined) {
+        const accept = button('confirm', 'Confirm ' + amount, () => {
+          if (ourTurn()) dialog.done(amount);
+        });
+        const review = text + ' · ' + amount + ' ' + goods + '?';
+        return panel(review, [back({ offset }), stop, accept]);
+      }
+      const presets = new Set([...values, value ?? 0, 1, max]);
+      const numbers = [...presets].filter((n) => Number.isInteger(n) && n > 0 && n <= max);
+      const options = numbers.slice(offset, offset + size).map((n) => {
+        return button('amount-' + n, String(n), () => go({ offset, quantity: n }));
+      });
+      return panel(text + ' · ' + goods + ' · Maximum ' + max, [stop, ...options, ...more(numbers.length)]);
+    }
+
+    const e = dialog.event;
+    const close = button('close', 'Return to map', () => dialog.done());
+    if (!ourTurn()) return panel(e.title, [close]);
+    if (!here) {
+      const count = e.inPort.length;
+      return panel(e.title + ' · Ships in port: ' + count, [
+        close,
+        button('prices', 'Market prices', () => go({ ...home, prices: true }), e.market.length > 0),
+        button('ships', 'Trade by ship', () => go(home), count > 0),
+      ]);
+    }
+    const { ship, side, quote } = here;
+    if (here.prices) {
+      const lines = e.market.slice(offset, offset + size).map((g) => {
+        const price = g.enabled ? 'buy ' + g.buy + ', sell ' + g.sell : 'unavailable';
+        return g.name + ': ' + price;
+      });
+      return panel('Per unit · ' + lines.join(' · '), [back(null), ...more(e.market.length)]);
+    }
+    if (ship === undefined) {
+      const ships = e.inPort.slice(offset, offset + size).map((u, i) => {
+        const index = offset + i;
+        return button('ship-' + index, index + 1 + '. ' + u.name, () => go({ ...home, ship: index }));
+      });
+      return panel(e.headings.inPort, [back(null), ...ships, ...more(e.inPort.length)]);
+    }
+    const carrier = e.inPort[ship];
+    const name = ship + 1 + '. ' + carrier.name;
+    const port = { offset: Math.floor(ship / size) * size };
+    if (!side) {
+      return panel(name, [
+        back(port),
+        button('buy', 'Buy goods', () => go({ ...home, ship, side: 'buy' }), offers(e, ship, 'buy').length > 0),
+        button('sell', 'Sell cargo', () => go({ ...home, ship, side: 'sell' }), offers(e, ship, 'sell').length > 0),
+      ]);
+    }
+    const verb = side === 'buy' ? 'Buy' : 'Sell';
+    if (quote) {
+      const submit = () => {
+        if (!ourTurn()) return;
+        reset();
+        draw();
+        // Ask for an amount just as a click does. Capacity, gold and tax stay with the engine.
+        if (side === 'buy') moves.buy(quote.id, carrier.id, true);
+        else moves.sell(quote.id, carrier.id, true, quote.stack);
+      };
+      return panel(verb + ' · ' + name + ' · ' + quote.label + '?', [
+        back({ ship, side, offset }),
+        button('review', 'Choose amount', submit),
+      ]);
+    }
+    const items = offers(e, ship, side);
+    const choices = items.slice(offset, offset + size).map((item, i) =>
+      button('goods-' + (offset + i), item.label, () => go({ ...here, quote: item })),
+    );
+    return panel(verb + ' · ' + name, [back({ ...home, ship }), ...choices, ...more(items.length)]);
+  };
+  return { read, reset };
+}

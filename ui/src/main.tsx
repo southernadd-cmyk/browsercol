@@ -157,6 +157,7 @@ import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
 import { colonyContext } from './switch-colony';
+import { tradeMenu } from './switch-trade';
 import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
 import { orderActions, orderPrompt, type OrdersPage } from './switch-orders';
@@ -906,6 +907,7 @@ function setMapBrowse(next: MapBrowse | null) {
 }
 function disableSwitchMode() {
   workerChoices.reset();
+  tradeChoices.reset();
   switchMode = false;
   switchFounding = false;
   if (mapBrowse) setMapBrowse(null);
@@ -1191,6 +1193,12 @@ const contextMenus: ContextMenus = {
 watchCompact();
 lockEscapeInFullScreen(document, (navigator as { keyboard?: KeyboardLock }).keyboard, renderSide);
 // The menus' Save entries depend on whether a window is open.
+const tradeChoices = tradeMenu(
+  dialogQueue.current,
+  () => menuReady && !!lastTurn?.ourTurn && hasEurope(),
+  europeButtons,
+  renderSide,
+);
 const workerChoices = workerMenu(
   dialogQueue.current,
   () => menuReady && !!lastTurn?.ourTurn && !!colonyClient,
@@ -1199,6 +1207,7 @@ const workerChoices = workerMenu(
 );
 dialogQueue.subscribe(() => {
   workerChoices.reset();
+  tradeChoices.reset();
   renderSide();
 });
 const sideRoot = createRoot(document.getElementById('side')!);
@@ -1358,7 +1367,10 @@ function switchContext(): SwitchContext {
     const close = (id: string) => colonyMoves.close(id);
     // A land claim or refusal can cover the colony. Never supply a name for a text field opened by hand.
     const overColony = dialogQueue.under()?.kind === 'colony' && dialog.kind !== 'input';
-    const question = colonyContext(dialog, switchFounding || overColony, dialogQueue.current, close);
+    const overEurope = dialogQueue.under()?.kind === 'europe';
+    if (dialog.kind === 'europe' || (overEurope && dialog.kind === 'amount')) return tradeChoices.read(dialog);
+    const reply = switchFounding || overColony || (overEurope && dialog.kind !== 'input');
+    const question = colonyContext(dialog, reply, dialogQueue.current, close);
     if (question && dialog.kind === 'colony') return workerChoices.read(dialog, question);
     if (question) return question;
   }
@@ -1420,6 +1432,12 @@ function switchContext(): SwitchContext {
         run: () => {
           if (lastMap) setMapBrowse(initialBrowse(lastMap, view));
         },
+      },
+      {
+        id: 'europe',
+        label: 'Europe and trade',
+        enabled: ourTurn && hasEurope(),
+        run: () => runCommand({ k: 'showEurope' }),
       },
       {
         id: 'end',
@@ -1975,6 +1993,7 @@ function drawMap(m: MapView) {
   const newTurn = lastTurn?.turn !== m.turn;
   lastTurn = m;
   if (newTurn || !m.ourTurn) {
+    tradeChoices.reset();
     if (mapBrowse) setMapBrowse(null);
     else if (unitPage) setUnitPage(null);
   }

@@ -56,3 +56,12 @@ Workers lists colonists on tiles, in buildings and outside. Choose a worker, the
 
 ## BC09 — production and construction
 Production shows net changes per turn, four goods at a time. Build queue lists the current project first. Select a row to move it earlier or later, or remove it. Add building and Add unit offer only options the game allows, and append to the queue. Workers → Change goods shows alternative outputs for the selected worker with estimated amounts. Back comes before confirmation; refreshing the colony cancels the review. These controls use the same game commands as the colony panel. Buying construction, cargo, physical switch testing and Hub registration are out of scope.
+
+## BC10a — Europe market
+From the map, choose Europe and trade. Market prices works without a ship. Trade by ship lists only ships in port.
+Choose Buy goods or Sell cargo, check the ship, goods and unit price, then Choose amount. Sale prices are before tax.
+The engine handles limits and supplies the quantity question. Scan the suggested amounts, one or the maximum;
+Back returns to the list and Cancel sends no quantity. Confirm is a separate choice. Four entries appear at a time.
+Boycotts, passengers and missing quotes are excluded from trades. A refreshed panel invalidates a pending selection.
+This slice covers the Europe market, not cargo handling at colonies, boarding, sailing, arrears or trade routes.
+No Hub registration or physical-device sign-off.

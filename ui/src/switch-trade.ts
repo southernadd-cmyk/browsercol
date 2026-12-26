@@ -147,9 +147,9 @@ export function tradeMenu(
       ]);
     }
     const items = offers(e, ship, side);
-    const choices = items.slice(offset, offset + size).map((item, i) =>
-      button('goods-' + (offset + i), item.label, () => go({ ...here, quote: item })),
-    );
+    const choices = items
+      .slice(offset, offset + size)
+      .map((item, i) => button('goods-' + (offset + i), item.label, () => go({ ...here, quote: item })));
     return panel(verb + ' · ' + name, [back({ ...home, ship }), ...choices, ...more(items.length)]);
   };
   return { read, reset };

@@ -53,3 +53,6 @@ Unit orders → Found colony previews the current site and puts Back before conf
 
 ## BC08 — colony workers
 Workers lists colonists on tiles, in buildings and outside. Choose a worker, then an open tile, a building with room or Move outside. Back cancels before Confirm move. The game checks eligibility and land claims just as for dragging. A refreshed colony resets the choices. Read-only colonies have no worker commands. Changing goods, production planning, build queues and cargo are separate tasks. No physical-device or Hub sign-off yet.
+
+## BC09 — production and construction
+Production shows net changes per turn, four goods at a time. Build queue lists the current project first. Select a row to move it earlier or later, or remove it. Add building and Add unit offer only options the game allows, and append to the queue. Workers → Change goods shows alternative outputs for the selected worker with estimated amounts. Back comes before confirmation; refreshing the colony cancels the review. These controls use the same game commands as the colony panel. Buying construction, cargo, physical switch testing and Hub registration are out of scope.

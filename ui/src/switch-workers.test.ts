@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { colonist as person, jamestown, tile } from './colony-fixture';
+import { colonist as person, jamestown, goods, tile } from './colony-fixture';
 import { dialogs } from './dialogs';
 import { workerMenu } from './switch-workers';
 import { createScanner, scan, type ScanMode } from './switchScanner';
@@ -32,6 +32,8 @@ function setup() {
     () => turn,
     {
       work: (id, place) => calls.push([id, place]),
+      changeWork: (id, goods) => calls.push(['goods', id, goods]),
+      setQueue: (id, types) => calls.push(['queue', id, ...types]),
       putOutside: (id) => calls.push([id]),
     },
     () => undefined,
@@ -87,7 +89,7 @@ describe('colony worker scanning', () => {
       use(mode, 'confirm');
       confirm.run();
       expect(calls).toEqual([['four', 'north']]);
-      expect(ids()).toEqual(['open']);
+      expect(ids()).toEqual(['open', 'production']);
     }
   });
 
@@ -107,7 +109,7 @@ describe('colony worker scanning', () => {
     const old = pick('confirm');
     queue.replace('colony', { ...c, buildings: [] }, () => true, true);
     old.run();
-    expect(ids()).toEqual(['open']);
+    expect(ids()).toEqual(['open', 'production']);
     expect(calls).toEqual([]);
     const fresh = setup();
     fresh.queue.replace('colony', { ...fresh.c, readOnly: true });
@@ -128,12 +130,109 @@ describe('colony worker scanning', () => {
   it('keeps an empty colony escapable and refuses a move after the turn ends', () => {
     const { queue, c, calls, pick, end, ids } = setup();
     queue.replace('colony', { ...c, tiles: [], buildings: [], outside: { ...c.outside, units: [] } });
-    expect(ids()).toEqual([]);
+    expect(ids()).toEqual(['production']);
     queue.replace('colony', c);
     for (const id of ['open', 'pick-two', 'outside']) pick(id).run();
     const confirm = pick('confirm');
     end();
     confirm.run();
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('production scanning', () => {
+  it('offers only alternative goods and sends one confirmed change in either scan mode', () => {
+    for (const mode of ['auto', 'manual'] as const) {
+      const { c, queue, use, pick, ids, calls, read } = setup();
+      const choices = [goods('grain', 3), goods('cotton', 2)];
+      const worker = { ...person('two'), work: choices[0].type, choices };
+      queue.replace('colony', { ...c, tiles: [tile(0, 0, { workers: [worker] })] });
+      for (const id of ['open', 'pick-two', 'goods']) use(mode, id);
+      expect(ids()).toEqual(['back', 'pick-model.goods.cotton']);
+      use(mode, 'pick-model.goods.cotton');
+      expect(read().prompt?.includes('2 per turn')).toBe(true);
+      const old = pick('confirm');
+      use(mode, 'back');
+      old.run();
+      expect(calls).toEqual([]);
+      use(mode, 'pick-model.goods.cotton');
+      const confirm = pick('confirm');
+      use(mode, 'confirm');
+      confirm.run();
+      expect(calls).toEqual([['goods', 'two', 'model.goods.cotton']]);
+    }
+  });
+
+  it('reads signed output and appends only available buildings and units after review', () => {
+    for (const key of ['buildings', 'units'] as const) {
+      const { c, calls, ids, read, use } = setup();
+      const option = c.queue[key][0];
+      use('manual', 'production');
+      expect(read().prompt?.includes('+4')).toBe(true);
+      expect(read().prompt?.includes('-3')).toBe(true);
+      use('manual', key);
+      expect(ids()).toEqual(['back', 'pick-' + option.type]);
+      use('manual', 'pick-' + option.type);
+      use('manual', 'back');
+      expect(calls).toEqual([]);
+      use('manual', 'pick-' + option.type);
+      use('manual', 'confirm');
+      expect(calls).toEqual([['queue', c.id, c.queue.queue[0].type, option.type]]);
+    }
+  });
+
+  it('moves or removes a single row, keeping repeated units and enforcing the boundaries', () => {
+    for (const action of ['up', 'remove', 'down'] as const) {
+      const { c, queue, pick, calls, ids } = setup();
+      const unit = c.queue.units[0];
+      const building = c.queue.queue[0];
+      const entries = [unit, building, unit];
+      queue.replace('colony', { ...c, queue: { ...c.queue, queue: entries } });
+      const index = action === 'up' ? 2 : action === 'down' ? 0 : 1;
+      for (const id of ['production', 'queue', 'pick-' + index]) pick(id).run();
+      expect(ids().includes('up')).toBe(index > 0);
+      expect(ids().includes('down')).toBe(index < 2);
+      pick(action).run();
+      expect(calls).toEqual([]);
+      pick('confirm').run();
+      const expected = {
+        up: [unit, unit, building],
+        down: [building, unit, unit],
+        remove: [unit, unit],
+      };
+      expect(calls).toEqual([['queue', c.id, ...expected[action].map((b) => b.type)]]);
+      expect(entries).toEqual([unit, building, unit]);
+    }
+  });
+
+  it('rejects stale edits after a refresh or turn end and permits starting an empty queue', () => {
+    const { c, queue, pick, calls, ids, end } = setup();
+    for (const id of ['production', 'queue', 'pick-0', 'remove']) pick(id).run();
+    const old = pick('confirm');
+    queue.replace('colony', { ...c, queue: { ...c.queue, queue: [] } }, () => true, true);
+    old.run();
+    pick('production').run();
+    expect(ids()).toEqual(['back', 'buildings', 'units']);
+    pick('units').run();
+    pick('pick-' + c.queue.units[0].type).run();
+    const confirm = pick('confirm');
+    end();
+    confirm.run();
+    expect(calls).toEqual([]);
+    expect(ids()).toEqual([]);
+  });
+
+  it('cycles through net output without sending orders', () => {
+    const { c, queue, pick, read, calls } = setup();
+    const production = [...c.production, goods('tools', 1), goods('ore', 3), goods('cotton', 7), goods('bells', 0)];
+    queue.replace('colony', { ...c, production });
+    pick('production').run();
+    const first = read().prompt;
+    pick('more').run();
+    expect(read().prompt?.includes('Cotton +7')).toBe(true);
+    expect(read().prompt?.includes('Bells')).toBe(false);
+    pick('more').run();
+    expect(read().prompt).toBe(first);
     expect(calls).toEqual([]);
   });
 });

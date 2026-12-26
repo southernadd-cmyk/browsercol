@@ -1668,6 +1668,10 @@ async function play(page: Page, url: string) {
     await scanner.locator('[data-switch-action="colony-name"]').waitFor({ label: 'suggested colony name' });
     await scanTo('colony-name');
     await scanner.locator('[data-switch-action="colony-close"]').waitFor({ label: 'switch exit from colony' });
+    // Review production without changing the queue or moving the founder.
+    await scanTo('worker-production');
+    await scanner.locator('[data-switch-action="worker-queue"]').waitFor({ label: 'switch build queue' });
+    await scanTo('worker-back');
     // Review a move and back out before the drag tests depend on the founder's position.
     await scanTo('worker-open');
     await scanTo('worker-pick-' + founder);

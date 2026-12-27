@@ -1161,6 +1161,7 @@ class WebGUITest {
         final String question = asked.get(0);
         assertTrue(question.startsWith("input {"), question);
         assertTrue(question.contains("\"value\":\"10\""), "suggests the most: " + question);
+        assertTrue(question.contains("\"naming\":true"), "an answer to take: " + question);
 
         answer = " 10 ";
         assertEquals(10, gui.showSelectTributeAmountDialog(demand, 10));

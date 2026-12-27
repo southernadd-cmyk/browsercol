@@ -158,6 +158,7 @@ import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
 import { canAnswer, colonyContext } from './switch-colony';
+import { questionMenu } from './switch-questions';
 import { carrySwitchMode, gameActions, gamePrompt, takeSwitchMode, type GamePage } from './switch-saves';
 import { tradeMenu } from './switch-trade';
 import { workerMenu } from './switch-workers';
@@ -1218,11 +1219,14 @@ const tradeChoices = tradeMenu(
   () => {
     const parent = dialogQueue.under();
     if (parent?.kind === 'colony') return canManageColony() && !parent.event.readOnly;
+    // Asked by the game on the map, which waits for the answer whoever's turn it is.
+    if (parent?.kind !== 'europe' && dialogQueue.current()?.kind === 'amount') return true;
     return menuReady && !!lastTurn?.ourTurn && hasEurope();
   },
   europeButtons,
   renderSide,
 );
+const questionChoices = questionMenu(dialogQueue.current, renderSide);
 const workerChoices = workerMenu(dialogQueue.current, canManageColony, colonyMoves, renderSide);
 dialogQueue.subscribe(() => {
   workerChoices.reset();
@@ -1386,16 +1390,16 @@ function switchContext(): SwitchContext {
     const close = (id: string) => colonyMoves.close(id);
     const parent = dialogQueue.under();
     const overEurope = parent?.kind === 'europe';
-    const cargoAmount = parent?.kind === 'colony' && !parent.event.readOnly;
     const destination = overEurope && dialog.kind === 'choice' && dialog.ask.onlyMine !== undefined;
-    if (dialog.kind === 'europe' || destination || (dialog.kind === 'amount' && (overEurope || cargoAmount))) {
+    if (dialog.kind === 'europe' || destination || dialog.kind === 'amount') {
       return tradeChoices.read(dialog);
     }
     // The game can ask on the map as well as over a panel: disembarking, say, or a land claim over the colony.
     const reply = canAnswer(dialog, switchFounding);
     const question = colonyContext(dialog, reply, dialogQueue.current, close);
     if (question && dialog.kind === 'colony') return workerChoices.read(dialog, question);
-    if (question) return question;
+    const answer = question ?? questionChoices.read(dialog);
+    if (answer) return answer;
   }
   const blocked = covered || dialog !== null;
   const ourTurn = menuReady && !!lastTurn?.ourTurn;

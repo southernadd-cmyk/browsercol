@@ -1574,8 +1574,9 @@ public class WebGUI extends GUI {
     /**
      * Ask for a text.
      *
-     * @param naming Whether the game itself asks for a name and offers one, as
-     *     for a discovery, rather than the player opening the field.
+     * @param naming Whether the game itself asks and offers an answer to take,
+     *     as for a discovery's name or a tribute, rather than the player
+     *     opening the field.
      */
     private String input(Tile tile, StringTemplate template,
                          String defaultValue, String okKey, String cancelKey,
@@ -2183,8 +2184,8 @@ public class WebGUI extends GUI {
     public int showSelectTributeAmountDialog(StringTemplate question,
                                              int maximum) {
         count("showSelectTributeAmountDialog");
-        final String answer = modalInputDialog(null, question,
-            Integer.toString(maximum), "ok", "cancel");
+        final String answer = input(null, question,
+            Integer.toString(maximum), "ok", "cancel", true);
         if (answer == null) return -1;
         try {
             final int amount = Integer.parseInt(answer.trim());

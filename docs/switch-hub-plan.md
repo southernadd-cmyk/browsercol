@@ -107,7 +107,7 @@ choosing who goes ashore, yes or no questions, event pictures, notices and turn 
 offers, such as for new land, can be accepted. The refusing answer comes first when the
 game offers one. Text fields opened by hand still use the ordinary dialog.
 Wait for speech holds only the next automatic step. A press during a spoken label now counts at once.
-Attacks, negotiations, founding fathers and picking goods to dump or capture remain BC11 and later.
+Attacks, founding fathers and picking goods to dump or capture came with BC11a.
 
 ## BC14a — Continue, load and save
 The switch title menu starts with Continue, naming the nation and turn, then New game and Load game. Saved games
@@ -120,3 +120,11 @@ by everyone using the browser: separate saves for each Hub player are BC14b.
 A switch save replaces the switch save made earlier in the same turn of the same playthrough, once the new one is
 stored. Each save records its playthrough, so another game of the same nation and turn is never replaced; going
 back to an earlier turn starts a new playthrough. Autosaves, renamed saves and saves from the ordinary menus stay.
+
+## BC11a — Every question has an answer
+The switch panel answers every question the game asks and closes every panel: attacks (both strengths, Back first),
+founding fathers one at a time, goods to capture or throw away, amounts, tribute, the end of a turn, the names of a
+new nation and the Go To list. Another nation's offer is put in words, to accept or refuse as it stands; changing
+one, or making one, is BC11b. The warehouse levels are typed, so there the panel offers only to close it unchanged.
+A text field somebody opened, such as renaming a colony, stays with the ordinary dialog. switch-questions.ts lists
+every kind of dialog, so a new one does not compile until it is given an answer.

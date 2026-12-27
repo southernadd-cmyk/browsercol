@@ -673,7 +673,7 @@ export interface GuiQuestions {
       ok: string | null;
       cancel: string | null;
       tile: Id | null;
-      /** The game asks for a name and offers one, as for new land; false for a field the player opened. */
+      /** The game asks and offers an answer, as for new land or a tribute; false for a field the player opened. */
       naming?: boolean;
     };
     answer: string | null;

@@ -46,7 +46,7 @@ const itemText = (i: TradeItem) =>
 const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 
 /** "A, B and C" of the items on one side, or "nothing". */
-const said = (items: TradeItem[]) => (items.length === 0 ? 'nothing' : list(items.map(itemText)));
+export const said = (items: TradeItem[]) => (items.length === 0 ? 'nothing' : list(items.map(itemText)));
 
 /** What is being picked to add: the side it is for, its kind, and what has been entered or chosen so far. */
 interface Pick {

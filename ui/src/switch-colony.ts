@@ -1,7 +1,7 @@
 import type { Dialog } from './dialogs';
 import type { SwitchAction, SwitchContext } from './switch-panel';
 
-// A text field belongs to whoever opened it, unless the game asks for a name and offers one to accept.
+// A text field belongs to whoever opened it, unless the game itself asks and offers an answer to take.
 export function canAnswer(dialog: Dialog, founding: boolean): boolean {
   return founding || dialog.kind !== 'input' || (!!dialog.ask.naming && !!dialog.ask.value?.trim());
 }
@@ -32,8 +32,9 @@ export function colonyContext(
   // The panel may arrive after the final map. Use the same close request as the
   // colony's own button, so the engine can still ask about an unfinished queue.
   if (dialog.kind === 'colony') {
-    const { name, id } = dialog.event;
-    return panel(name, [action('close', 'Return to map', () => close(id))]);
+    const { name, id, readOnly } = dialog.event;
+    // A colony a scout looked at is not the engine's to close.
+    return panel(name, [action('close', 'Return to map', () => (readOnly ? dialog.done() : close(id)))]);
   }
   if (!reply) return null;
   switch (dialog.kind) {
@@ -62,6 +63,15 @@ export function colonyContext(
     case 'input': {
       const { text, value, cancel } = dialog.ask;
       const name = value?.trim() ?? '';
+      // Tribute: the game suggests the most there is to ask for.
+      const most = /^\d+$/.test(name) ? Number(name) : 0;
+      if (most > 0) {
+        const amounts = [...new Set([most, Math.ceil(most / 2), Math.ceil(most / 4)])];
+        return panel(text, [
+          action('cancel', cancel ?? 'Cancel', () => dialog.done(null)),
+          ...amounts.map((n) => action('amount-' + n, String(n), () => dialog.done(String(n)))),
+        ]);
+      }
       return panel(text, [
         action('cancel', cancel ?? 'Cancel', () => dialog.done(null)),
         action('name', name ? 'Use name: ' + name : 'No suggested name', () => dialog.done(name), !!name),

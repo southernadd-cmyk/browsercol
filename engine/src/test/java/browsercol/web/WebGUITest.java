@@ -360,6 +360,7 @@ class WebGUITest {
 
         answer = "New Amsterdam";
         assertEquals("New Amsterdam", gui.modalInputDialog(null, explain, "Jamestown", "ok", "cancel"));
+        assertTrue(asked.get(asked.size() - 1).contains("\"naming\":false"), "a field the player opened");
         assertTrue(asked.get(3).startsWith("input {"), asked.get(3));
         assertTrue(asked.get(3).contains("\"value\":\"Jamestown\""), asked.get(3));
         answer = null;
@@ -753,6 +754,7 @@ class WebGUITest {
         String question = asked.get(asked.size() - 1);
         assertTrue(question.startsWith("input {"), question);
         assertTrue(question.contains("\"value\":\"New Land\""), question);
+        assertTrue(question.contains("\"naming\":true"), question);
 
         final List<FoundingFather> ffs = client.getGame().getSpecification()
             .getFoundingFathers().subList(0, 3);

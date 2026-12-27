@@ -667,7 +667,15 @@ export interface GuiQuestions {
     answer: number | null;
   };
   input: {
-    ask: { text: string; value: string | null; ok: string | null; cancel: string | null; tile: Id | null };
+    ask: {
+      text: string;
+      value: string | null;
+      ok: string | null;
+      cancel: string | null;
+      tile: Id | null;
+      /** The game asks for a name and offers one, as for new land; false for a field the player opened. */
+      naming?: boolean;
+    };
     answer: string | null;
   };
   /**

@@ -1,9 +1,9 @@
 import type { Dialog } from './dialogs';
 import type { SwitchAction, SwitchContext } from './switch-panel';
 
-// A text field belongs to whoever opened it, unless a switch order raised it with a name to accept.
-export function canAnswer(dialog: Dialog, founding: boolean, busy: boolean): boolean {
-  return founding || dialog.kind !== 'input' || (busy && !!dialog.ask.value?.trim());
+// A text field belongs to whoever opened it, unless the game asks for a name and offers one to accept.
+export function canAnswer(dialog: Dialog, founding: boolean): boolean {
+  return founding || dialog.kind !== 'input' || (!!dialog.ask.naming && !!dialog.ask.value?.trim());
 }
 
 // Keep the existing scanner alive while the engine waits for a reply. A new

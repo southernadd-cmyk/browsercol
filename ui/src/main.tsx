@@ -1373,7 +1373,7 @@ function switchContext(): SwitchContext {
       return tradeChoices.read(dialog);
     }
     // The game can ask on the map as well as over a panel: disembarking, say, or a land claim over the colony.
-    const reply = canAnswer(dialog, switchFounding, switchBusy);
+    const reply = canAnswer(dialog, switchFounding);
     const question = colonyContext(dialog, reply, dialogQueue.current, close);
     if (question && dialog.kind === 'colony') return workerChoices.read(dialog, question);
     if (question) return question;

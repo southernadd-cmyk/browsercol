@@ -1568,12 +1568,25 @@ public class WebGUI extends GUI {
     public String modalInputDialog(Tile tile, StringTemplate template,
                                    String defaultValue, String okKey,
                                    String cancelKey) {
+        return input(tile, template, defaultValue, okKey, cancelKey, false);
+    }
+
+    /**
+     * Ask for a text.
+     *
+     * @param naming Whether the game itself asks for a name and offers one, as
+     *     for a discovery, rather than the player opening the field.
+     */
+    private String input(Tile tile, StringTemplate template,
+                         String defaultValue, String okKey, String cancelKey,
+                         boolean naming) {
         return this.questions.ask("input", new Json()
             .put("text", Messages.message(template))
             .put("value", defaultValue)
             .put("ok", label(okKey))
             .put("cancel", label(cancelKey))
             .put("tile", id(tile))
+            .put("naming", naming)
             .toString());
     }
 
@@ -1584,7 +1597,7 @@ public class WebGUI extends GUI {
         count("showNamingDialog");
         final Tile tile = unit.getTile();
         defer("showNamingDialog", () -> handler.handle(
-            modalInputDialog(tile, template, defaultName, "ok", "cancel")));
+            input(tile, template, defaultName, "ok", "cancel", true)));
     }
 
     /**

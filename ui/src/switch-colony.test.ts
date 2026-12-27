@@ -74,8 +74,7 @@ describe('questions on the map', () => {
       if (!d) throw new Error('No current question');
       return d;
     };
-    const read = (busy = true) =>
-      colonyContext(current(), canAnswer(current(), false, busy), queue.current, () => undefined);
+    const read = () => colonyContext(current(), canAnswer(current(), false), queue.current, () => undefined);
     const labels = () => read()?.actions.map((a) => a.label);
     const pick = (label: string) => {
       const found = read()?.actions.find((a) => a.label === label);
@@ -131,15 +130,16 @@ describe('questions on the map', () => {
     expect(queue.current()).toBeNull();
   });
 
-  it('accepts a name only from a switch order, and leaves other text fields and dialogs alone', async () => {
+  it('accepts a name the game offers, and leaves other text fields and dialogs alone', async () => {
     const { queue, read, pick } = map();
-    const name = queue.ask('input', { ...ask, value: 'New Holland' });
-    expect(read(false)).toBeNull();
+    const name = queue.ask('input', { ...ask, value: 'New Holland', naming: true });
     pick('Use name: New Holland').run();
     expect(await name).toBe('New Holland');
-    void queue.ask('input', { ...ask, value: ' ' });
-    expect(read()).toBeNull();
-    queue.current()?.done(null as never);
+    for (const opened of [{ value: 'Plymouth' }, { value: 'Plymouth', naming: false }, { value: ' ', naming: true }]) {
+      void queue.ask('input', { ...ask, ...opened });
+      expect(read()).toBeNull();
+      queue.current()?.done(null as never);
+    }
     void queue.ask('names', {} as never);
     expect(read()).toBeNull();
   });

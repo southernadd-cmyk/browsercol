@@ -19,6 +19,8 @@ import {
   latestAutosave,
   missingSaveNote,
   resumeSearch,
+  dropReplacedSwitchSaves,
+  playthroughOf,
   newestFirst,
   newSave,
   saveFailedTitle,
@@ -62,6 +64,55 @@ describe('the save list', () => {
     await store.remove(a.id);
     expect(await store.get(a.id)).toBeNull();
     expect((await store.list()).map((s) => s.id)).toEqual([b.id]);
+  });
+});
+
+describe('one switch save a turn', () => {
+  const at = { game: 'a', bySwitch: true };
+  const put = (
+    store: ReturnType<typeof fakeSaveStore>,
+    from: { game?: string; bySwitch?: boolean },
+    name = '',
+    turn = 12,
+  ) => store.put(newSave({ ...info, turn }, name, 1, from), new Uint8Array([1]));
+
+  it('replaces only the switch saves of the same turn of the same playthrough', async () => {
+    const store = fakeSaveStore();
+    const stays = [
+      await put(store, { ...at, game: 'b' }), // another game of the same nation, at the same turn
+      await put(store, { bySwitch: true }), // from no known playthrough
+      await put(store, { game: 'a' }), // saved from the ordinary menu
+      await put(store, { game: 'a' }, AUTOSAVE_NAME),
+      await put(store, at, '', 11),
+      await put(store, at, 'Before the war'), // since renamed by the player
+    ];
+    await put(store, at);
+    await put(store, at);
+    const kept = await put(store, at);
+    await dropReplacedSwitchSaves(store, kept);
+    expect((await store.list()).map((m) => m.id).sort((a, b) => a - b)).toEqual([...stays.map((m) => m.id), kept.id]);
+  });
+
+  it('replaces nothing for any other save', async () => {
+    const store = fakeSaveStore();
+    await put(store, at);
+    await dropReplacedSwitchSaves(store, await put(store, { game: 'a' }));
+    await dropReplacedSwitchSaves(store, await put(store, { bySwitch: true }));
+    expect(await store.list()).toHaveLength(3);
+  });
+
+  it('goes on with the loaded playthrough, but not from before its later turns', async () => {
+    const store = fakeSaveStore();
+    const early = await put(store, at, '', 4);
+    const late = await put(store, at, '', 10);
+    const again = await put(store, { game: 'a' }, AUTOSAVE_NAME, 10);
+    const old = await put(store, {});
+    const all = await store.list();
+    expect(playthroughOf(all, late.id, 'new')).toBe('a');
+    expect(playthroughOf(all, again.id, 'new')).toBe('a');
+    expect(playthroughOf(all, early.id, 'new')).toBe('new');
+    expect(playthroughOf(all, old.id, 'new')).toBe('new');
+    expect(playthroughOf(all, 99, 'new')).toBe('new');
   });
 });
 

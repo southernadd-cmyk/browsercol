@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   colopediaBefore,
   serveWorker,
@@ -357,6 +357,36 @@ describe('the Worker channel', () => {
     await t.seen('saved');
     t.page.close();
     expect((await t.store.list())[0].name).toBe('Dutch, turn 4 (1495)');
+  });
+
+  it('keeps one switch save a turn, gone before the page hears of the new one', async () => {
+    const t = joined();
+    await t.seen('started');
+    const save = { k: 'save', active: '', name: '', game: 'g' } as const;
+    t.page.postMessage(save);
+    t.page.postMessage({ ...save, bySwitch: true });
+    t.page.postMessage({ ...save, bySwitch: true });
+    await vi.waitFor(() => expect(t.events.filter(([n]) => n === 'saved')).toHaveLength(3));
+    t.page.close();
+    expect((await t.store.list()).map((m) => [m.id, m.bySwitch])).toEqual([
+      [3, true],
+      [1, undefined],
+    ]);
+  });
+
+  it('says saved even when the old switch save cannot be dropped', async () => {
+    const t = joined();
+    await t.seen('started');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    t.store.remove = () => Promise.reject(new Error('busy'));
+    const save = { k: 'save', active: '', name: '', game: 'g', bySwitch: true } as const;
+    t.page.postMessage(save);
+    t.page.postMessage(save);
+    await vi.waitFor(() => expect(t.events.filter(([n]) => n === 'saved')).toHaveLength(2));
+    t.page.close();
+    expect(t.events.some(([n]) => n === 'saveFailed')).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it('loads a save in place of a new game and logs the client in', async () => {

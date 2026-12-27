@@ -146,6 +146,7 @@ import {
   lastTurnSaveName,
   latestAutosave,
   missingSaveNote,
+  playthroughOf,
   resumeSearch,
   saveFailedTitle,
   shiftLastTurnSaves,
@@ -453,7 +454,9 @@ async function openSaveFile(): Promise<string> {
     return `Could not open the file: ${ex instanceof Error ? ex.message : String(ex)}`;
   }
 }
-let saveGame: (name: string) => void = () => {};
+let saveGame: (name: string, bySwitch?: boolean) => void = () => {};
+/** The playthrough, which every save of it names (saves.ts playthroughOf). */
+let playthrough = `${Date.now()}-${Math.random()}`;
 /** Schedule an autosave (set once the client Engine has loaded). */
 let autosaveSoon: () => void = () => {};
 /** Whether the game has ended (the high scores at its end were shown): nothing more to save in the background. */
@@ -895,7 +898,7 @@ function setGamePage(next: GamePage | null) {
 function switchSave(exit: boolean) {
   exitAfterSave = exit;
   gamePage = { status: 'saving' };
-  saveGame('');
+  saveGame('', true);
 }
 let mapBrowse: MapBrowse | null = null;
 type UnitPage =
@@ -2540,6 +2543,10 @@ async function run() {
       history.replaceState(history.state, '', `${location.pathname}${next.size ? `?${next}` : ''}`);
     }
   }
+  if (loadId !== undefined) {
+    const all = await store.list().catch(() => []);
+    playthrough = playthroughOf(all, loadId, playthrough);
+  }
   boot.begin(startupParts());
   // Beside the page's own loading, so that looking for a new build costs little when there is none.
   const latest = latestFirst().catch(console.warn);
@@ -2723,13 +2730,13 @@ async function run() {
     },
   });
   const exports = await client;
-  saveGame = (name) => {
+  saveGame = (name, bySwitch) => {
     // Ask the browser not to evict the saves. Only a page can ask, not the Worker, and Firefox asks the
     // player, so it goes with a save the player chose to make.
     void keepSaves(navigator.storage);
     side.saveNote = 'Saving...';
     renderSide();
-    const m: ToWorker = { k: 'save', active: exports.activeUnitId(), name };
+    const m: ToWorker = { k: 'save', active: exports.activeUnitId(), name, game: playthrough, bySwitch };
     leaveAsk.saving();
     worker.postMessage(m);
   };
@@ -2737,14 +2744,19 @@ async function run() {
   const autosave = debounced(() => {
     if (!lastTurn?.ourTurn) return;
     leaveAsk.saving();
-    worker.postMessage({ k: 'save', active: exports.activeUnitId(), name: AUTOSAVE_NAME } satisfies ToWorker);
+    worker.postMessage({
+      k: 'save',
+      active: exports.activeUnitId(),
+      name: AUTOSAVE_NAME,
+      game: playthrough,
+    } satisfies ToWorker);
   }, AUTOSAVE_MS);
   autosaveSoon = () => {
     if (autoplay === 0) autosave();
   };
   saveNamed = (name) => {
     leaveAsk.saving();
-    worker.postMessage({ k: 'save', active: exports.activeUnitId(), name } satisfies ToWorker);
+    worker.postMessage({ k: 'save', active: exports.activeUnitId(), name, game: playthrough } satisfies ToWorker);
   };
   waitingSaves.splice(0).forEach(saveNamed);
   // A phone freezes a hidden tab: save what is there to the background slot (autosave and turn saves need our turn).

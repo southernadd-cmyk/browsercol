@@ -117,3 +117,6 @@ can choose to leave without saving. Loading a game or returning to the title is 
 switch controls and scan mode now carry over to it. The Loading Save game window is skipped in switch mode, as it
 has one choice. Deleting, renaming, importing and exporting saves use the ordinary menus. Saves are still shared
 by everyone using the browser: separate saves for each Hub player are BC14b.
+A switch save replaces the switch save made earlier in the same turn of the same playthrough, once the new one is
+stored. Each save records its playthrough, so another game of the same nation and turn is never replaced; going
+back to an earlier turn starts a new playthrough. Autosaves, renamed saves and saves from the ordinary menus stay.

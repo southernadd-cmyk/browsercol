@@ -11,7 +11,7 @@
 // Engine in place of a new game.
 // The page fetches the data bundle and hands it over, so it is downloaded once.
 // The client Engine's WebGUI talks to the page alone, through webgui.ts.
-import { newSave, type SavedInfo, type SaveStore } from './saves';
+import { dropReplacedSwitchSaves, newSave, type SavedInfo, type SaveStore } from './saves';
 import { webGui, type GuiHandlers } from './webgui';
 
 /** Exports of the server module (browsercol.web.WorkerMain). */
@@ -208,7 +208,8 @@ export type ToWorker =
   | { k: 'data'; data: string[]; language: string }
   | { k: 'start'; rules: string; preset: string; importMap?: Uint8Array }
   | { k: 'load'; id: number }
-  | { k: 'save'; active: string; name: string }
+  /** `game` is the playthrough; a save `bySwitch` replaces the one made that way earlier in the turn (saves.ts). */
+  | { k: 'save'; active: string; name: string; game?: string; bySwitch?: boolean }
   /** The game as .fsg bytes, kept nowhere: a "snapshot" message answers. */
   | { k: 'snapshot'; active: string }
   | { k: 'debug'; request: string }
@@ -281,9 +282,9 @@ export function serveWorker(
 ): void {
   const send = (m: ToPage) => endpoint.postMessage(m);
   const event = (name: string, detail: string) => send({ k: 'event', name, detail });
-  // Saves in flight: the names asked for, and the bytes of the one the Engine has made.
-  // A null name is a snapshot: its bytes go to the page, not the store.
-  const names: (string | null)[] = [];
+  // Saves in flight: what was asked for, and the bytes of the one the Engine has made.
+  // A null is a snapshot: its bytes go to the page, not the store.
+  const names: (Extract<ToWorker, { k: 'save' }> | null)[] = [];
   let bytes: Uint8Array | null = null;
   // Globals WorkerMain calls.
   scope.fcPost = (xml: string) =>
@@ -304,7 +305,12 @@ export function serveWorker(
     if (wanted === null)
       return send(mine ? { k: 'snapshot', bytes: mine } : { k: 'snapshot', error: 'The Engine gave no bytes' });
     store
-      .put(newSave(JSON.parse(detail) as SavedInfo, wanted ?? '', Date.now()), mine!)
+      .put(newSave(JSON.parse(detail) as SavedInfo, wanted?.name ?? '', Date.now(), wanted), mine!)
+      .then(async (meta) => {
+        // Before the page hears of it, as it may leave at once. The game is saved, whatever comes of the old ones.
+        await dropReplacedSwitchSaves(store, meta).catch((ex: unknown) => console.warn('old switch saves:', ex));
+        return meta;
+      })
       .then((meta) => event('saved', JSON.stringify(meta)))
       .catch((ex: unknown) => event('saveFailed', describe(ex)));
   };
@@ -325,7 +331,7 @@ export function serveWorker(
             : new Int8Array(0),
         );
       case 'save':
-        names.push(m.name);
+        names.push(m);
         return server!.saveGame(m.active);
       case 'snapshot':
         names.push(null);

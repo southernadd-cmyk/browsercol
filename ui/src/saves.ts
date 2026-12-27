@@ -15,6 +15,10 @@ export interface SaveMeta {
   nation: string;
   /** The .fsg's size in bytes. */
   size: number;
+  /** The playthrough it belongs to (playthroughOf); none for an import or a save made before there were any. */
+  game?: string;
+  /** Made from the switch controls' Game menu, which keeps one save a turn. */
+  bySwitch?: boolean;
 }
 
 /** A save's metadata before the store gives it an id and measures it. */
@@ -46,13 +50,20 @@ export function defaultSaveName(info: Pick<SavedInfo, 'turn' | 'year' | 'nation'
 }
 
 /** The record to store for a save the Engine has made. */
-export function newSave(info: SavedInfo, name: string, now: number): NewSave {
+export function newSave(
+  info: SavedInfo,
+  name: string,
+  now: number,
+  from: Pick<SaveMeta, 'game' | 'bySwitch'> = {},
+): NewSave {
   return {
     name: name.trim() || defaultSaveName(info),
     date: now,
     turn: info.turn,
     year: info.year,
     nation: info.nation,
+    ...(from.game && { game: from.game }),
+    ...(from.bySwitch && { bySwitch: true }),
   };
 }
 
@@ -206,6 +217,28 @@ export function resumeSearch(search: string): string | null {
 /** Once `kept` is stored, drop every older autosave. */
 export async function dropOlderAutosaves(store: SaveStore, kept: SaveMeta): Promise<void> {
   for (const m of await store.list()) if (isAutosave(m) && m.id !== kept.id) await store.remove(m.id);
+}
+
+/**
+ * The playthrough a loaded save goes on with: its own, or `fresh` when it has none. Going back to a save from before
+ * later ones starts a fresh one too, so that the turns played again never replace the saves of the first time.
+ */
+export function playthroughOf(saves: readonly SaveMeta[], id: number, fresh: string): string {
+  const loaded = saves.find((m) => m.id === id);
+  if (!loaded?.game) return fresh;
+  return saves.some((m) => m.game === loaded.game && m.turn > loaded.turn) ? fresh : loaded.game;
+}
+
+/**
+ * Once the switch save `kept` is stored, drop the older ones of the same turn of the same playthrough. A save the
+ * player has since given a name of its own stays, as do autosaves and saves from the ordinary menus.
+ */
+export async function dropReplacedSwitchSaves(store: SaveStore, kept: SaveMeta): Promise<void> {
+  if (!kept.bySwitch || !kept.game) return;
+  for (const m of await store.list()) {
+    if (m.id < kept.id && m.bySwitch && m.game === kept.game && m.turn === kept.turn && m.name === kept.name)
+      await store.remove(m.id);
+  }
 }
 
 /**

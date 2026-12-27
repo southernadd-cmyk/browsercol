@@ -421,6 +421,13 @@ async function run(page: Page, url: string, shot: () => Promise<unknown>, browse
   await finished();
   await manual();
   if ((await view()).turn !== next.turn) throw new Error(`Continue came back at turn ${(await view()).turn}`);
+  // Saved twice before leaving and once after coming back, all in one turn: one save, and it is the last.
+  await scanTo('game');
+  await scanTo('game-save');
+  await page.waitForSelector('[data-switch-game-page=saved]', { timeout: 60000, label: 'the switch menu says saved' });
+  await scanTo('game-back');
+  const kept = (await rows()).filter((r) => /^[^|]*, turn \d+ \(\d+\) \|/.test(r));
+  if (kept.length !== 1) throw new Error(`the turn has ${kept.length} switch saves: ${JSON.stringify(await rows())}`);
   await scanner.getByRole('button', { name: 'Switch controls off' }).click();
   await scanner.waitFor({ state: 'detached' });
 

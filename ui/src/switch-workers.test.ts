@@ -7,7 +7,7 @@ import type { ColonyView } from './webgui';
 
 function setup() {
   const queue = dialogs();
-  const calls: string[][] = [];
+  const calls: (string | number | boolean)[][] = [];
   const hall = { ...jamestown.buildings[0], id: 'hall', capacity: 2, workers: [person('one')] };
   const c: ColonyView = {
     ...jamestown,
@@ -34,6 +34,8 @@ function setup() {
       work: (id, place) => calls.push([id, place]),
       changeWork: (id, goods) => calls.push(['goods', id, goods]),
       setQueue: (id, types) => calls.push(['queue', id, ...types]),
+      load: (ship, type, ask) => calls.push(['load', ship, type, ask]),
+      unload: (ship, type, stack, ask) => calls.push(['unload', ship, type, stack, ask]),
       putOutside: (id) => calls.push([id]),
     },
     () => undefined,
@@ -233,6 +235,95 @@ describe('production scanning', () => {
     expect(read().prompt?.includes('Bells')).toBe(false);
     pick('more').run();
     expect(read().prompt).toBe(first);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('colony cargo scanning', () => {
+  const tools = goods('tools', 37);
+  const carrier = (id: string, goods = [tools]) => ({
+    ...person(id),
+    name: 'Caravel',
+    cargo: { title: 'Cargo', units: [person('passenger')], goods },
+  });
+
+  it('reviews the actual ship and requests an amount once in either scan mode', () => {
+    for (const mode of ['auto', 'manual'] as const) {
+      const { queue, c, calls, use, pick, read } = setup();
+      const units = [carrier('first'), carrier('second')];
+      const inPort = { ...c.inPort, units, selected: 'first' };
+      const source = { ...goods('cotton', 28), over: false };
+      const warehouse = { ...c.warehouse, goods: [{ ...source, amount: 0 }, source] };
+      queue.replace('colony', { ...c, inPort, warehouse });
+      for (const id of ['cargo', 'pick-second', 'load', 'pick-0']) use(mode, id);
+      expect(read().prompt?.includes('2. Caravel')).toBe(true);
+      expect(read().prompt?.includes('28')).toBe(true);
+      const stale = pick('amount');
+      use(mode, 'back');
+      stale.run();
+      expect(calls).toEqual([]);
+      use(mode, 'pick-0');
+      const once = pick('amount');
+      use(mode, 'amount');
+      once.run();
+      expect(calls).toEqual([['load', 'second', source.type, true]]);
+    }
+  });
+
+  it('passes the selected positive stack and never lists passengers or empty stacks', () => {
+    const { queue, c, calls, pick, ids } = setup();
+    const stack = { ...tools, amount: 12 };
+    const units = [carrier('ship', [tools, { ...tools, amount: 0 }, stack])];
+    queue.replace('colony', { ...c, inPort: { ...c.inPort, units } });
+    for (const id of ['cargo', 'pick-ship', 'unload']) pick(id).run();
+    expect(ids()).toEqual(['back', 'pick-0', 'pick-1']);
+    expect(pick('pick-1').label.includes('12')).toBe(true);
+    pick('pick-1').run();
+    expect(calls).toEqual([]);
+    pick('amount').run();
+    expect(calls).toEqual([['unload', 'ship', tools.type, 12, true]]);
+  });
+
+  it('returns to the same page of goods and ships and disables empty directions', () => {
+    const { c, queue, ids, pick, calls } = setup();
+    const stacks = Array.from({ length: 5 }, (_, i) => ({ ...tools, amount: i + 1 }));
+    const units = Array.from({ length: 5 }, (_, i) => carrier('ship' + i, i === 4 ? stacks : []));
+    const warehouse = { ...c.warehouse, goods: [] };
+    queue.replace('colony', { ...c, warehouse, inPort: { ...c.inPort, units } });
+    for (const id of ['cargo', 'pick-ship0']) pick(id).run();
+    expect(ids()).toEqual(['back']);
+    for (const id of ['back', 'more', 'pick-ship4']) pick(id).run();
+    expect(ids()).toEqual(['back', 'unload']);
+    for (const id of ['unload', 'more', 'pick-4', 'back']) pick(id).run();
+    expect(ids()).toEqual(['back', 'pick-4', 'more']);
+    pick('back').run();
+    pick('back').run();
+    expect(ids()).toEqual(['back', 'pick-ship4', 'more']);
+    pick('back').run();
+    expect(ids().includes('cargo')).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it('rejects changes on the same dialog id, a lost turn, a missing carrier or a read-only visit', () => {
+    const { c, queue, ids, pick, end, calls } = setup();
+    const colony = { ...c, inPort: { ...c.inPort, units: [carrier('ship')] } };
+    expect(ids().includes('cargo')).toBe(false);
+    queue.replace('colony', { ...colony, readOnly: true });
+    expect(ids()).toEqual([]);
+    queue.replace('colony', colony);
+    const review = () => {
+      for (const id of ['cargo', 'pick-ship', 'unload', 'pick-0']) pick(id).run();
+      return pick('amount');
+    };
+    const old = review();
+    const before = queue.current()?.id;
+    queue.replace('colony', c, () => true, true);
+    expect(queue.current()?.id).toBe(before);
+    old.run();
+    queue.replace('colony', colony);
+    const waiting = review();
+    end();
+    waiting.run();
     expect(calls).toEqual([]);
   });
 });

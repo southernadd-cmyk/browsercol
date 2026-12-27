@@ -11,11 +11,15 @@ type Page = {
   unit?: Worker;
   group?: 'tiles' | 'buildings' | 'goods';
   plan?: Plan;
+  cargo?: { ship?: number; side?: 'load' | 'unload'; stack?: number };
   row?: number;
   edit?: { question: string; ids: string[] };
   offset: number;
   destination?: Place;
 };
+
+// Keep Back and More in reach, with the same page boundaries in each list.
+const pageSize = 4;
 
 function roster(c: ColonyView) {
   const people: Worker[] = [];
@@ -55,7 +59,7 @@ function roster(c: ColonyView) {
 export function workerMenu(
   current: () => Dialog | null,
   ourTurn: () => boolean,
-  moves: Pick<ColonyMoves, 'work' | 'putOutside' | 'changeWork' | 'setQueue'>,
+  moves: Pick<ColonyMoves, 'work' | 'putOutside' | 'changeWork' | 'setQueue' | 'load' | 'unload'>,
   draw: () => void,
 ) {
   let page: Page | null = null;
@@ -83,7 +87,9 @@ export function workerMenu(
     if (!here) {
       const open = button('open', 'Workers', () => go(start), people.length > 0);
       const production = button('production', 'Production', () => go({ ...start, plan: 'overview' }));
-      return { ...root, actions: [...root.actions, open, production] };
+      const actions = [...root.actions, open, production];
+      if (c.inPort.units.length) actions.push(button('cargo', 'Ship cargo', () => go({ ...start, cargo: {} })));
+      return { ...root, actions };
     }
     const { unit, group, destination, offset, plan, row, edit } = here;
     const panel = (prompt: string, actions: SwitchAction[]): SwitchContext => ({
@@ -95,13 +101,60 @@ export function workerMenu(
     const back = (next: Page | null) => button('back', 'Back', () => go(next));
     // Bound the number of stops even in a large colony. Keep a way out on every page.
     const list = <T extends Place>(prompt: string, entries: T[], parent: Page | null, select: (p: T) => void) => {
-      const end = Math.min(offset + 4, entries.length);
+      const end = Math.min(offset + pageSize, entries.length);
       const actions = entries.slice(offset, end).map((p) => button('pick-' + p.id, p.label, () => select(p)));
-      if (entries.length > 4) {
+      if (entries.length > pageSize) {
         actions.push(button('more', 'More', () => go({ ...here, offset: end === entries.length ? 0 : end })));
       }
       return panel(prompt, [back(parent), ...actions]);
     };
+    if (here.cargo) {
+      const { ship, side, stack } = here.cargo;
+      const ships = c.inPort.units;
+      if (ship === undefined) {
+        const entries = ships.map((u, i) => ({ id: u.id, label: i + 1 + '. ' + u.name }));
+        return list(c.name + ' · Choose a ship', entries, null, (p) => {
+          const index = ships.findIndex((u) => u.id === p.id);
+          go({ ...start, cargo: { ship: index } });
+        });
+      }
+      const carrier = ships[ship];
+      const name = ship + 1 + '. ' + carrier.name;
+      const port = { cargo: {}, offset: Math.floor(ship / pageSize) * pageSize };
+      const hold = { ...start, cargo: { ship } };
+      const stock = c.warehouse.goods.filter((g) => g.amount > 0);
+      const aboard = carrier.cargo.goods.filter((g) => g.amount > 0);
+      if (!side) {
+        const title = carrier.cargo.title;
+        const load = () => go({ ...start, cargo: { ship, side: 'load' } });
+        const unload = () => go({ ...start, cargo: { ship, side: 'unload' } });
+        return panel(name + ' · ' + title, [
+          back(port),
+          button('load', 'Load goods', load, stock.length > 0),
+          button('unload', 'Unload goods', unload, aboard.length > 0),
+        ]);
+      }
+      // The same goods can occupy several holds. A zero stack would unload the whole type.
+      const items = side === 'load' ? stock : aboard;
+      const from = side === 'load' ? c.warehouse.title : name;
+      const to = side === 'load' ? name : c.warehouse.title;
+      if (stack === undefined) {
+        const rows = items.map((g, i) => ({ id: String(i), label: i + 1 + '. ' + g.name + ' × ' + g.amount }));
+        return list(from + ' → ' + to, rows, hold, (item) => {
+          go({ ...here, cargo: { ship, side, stack: Number(item.id) } });
+        });
+      }
+      const item = items[stack];
+      const choose = () => {
+        reset();
+        draw();
+        // The same amount request as a Shift-drag. The engine owns space and quantity limits.
+        if (side === 'load') moves.load(carrier.id, item.type, true);
+        else moves.unload(carrier.id, item.type, item.amount, true);
+      };
+      const review = from + ' → ' + to + ' · ' + item.name + ' · Available: ' + item.amount;
+      return panel(review, [back({ offset, cargo: { ship, side } }), button('amount', 'Choose amount', choose)]);
+    }
     if (plan) {
       const q = c.queue;
       const ids = q.queue.map((b) => b.type);
@@ -116,11 +169,11 @@ export function workerMenu(
       }
       if (plan === 'overview') {
         const net = c.production.filter((g) => g.amount !== 0);
-        const end = Math.min(offset + 4, net.length);
+        const end = Math.min(offset + pageSize, net.length);
         const amounts = net.slice(offset, end).map((g) => g.name + ' ' + (g.amount > 0 ? '+' : '') + g.amount);
         const output = amounts.length ? amounts.join(' · ') : 'No net change';
         const actions = [back(null)];
-        if (net.length > 4) {
+        if (net.length > pageSize) {
           const next = end === net.length ? 0 : end;
           actions.push(button('more', 'More output', () => go({ ...home, offset: next })));
         }

@@ -1096,7 +1096,10 @@ async function play(page: Page, url: string) {
     }
 
     await noDialog('opening the colony panel to load the ship');
-    await page.evaluate(() => (window.__hold = 'colony'));
+    await enableScanner();
+    await scanner.waitFor({ label: 'switch panel for cargo' });
+    await page.waitForFunction(() => document.querySelector('[data-switch-mode="manual"]'));
+    await page.evaluate(() => (window.__hold = 'colony,amount'));
     await act(() => click(m, land), { again: true });
     const panel = page.locator('[role=dialog][data-kind=colony]');
     await panel.waitFor({ timeout: 10000, label: 'the colony panel opens to load the ship' });
@@ -1167,6 +1170,21 @@ async function play(page: Page, url: string) {
       .locator('[data-goods]')
       .evaluateAll((es) => es.find((e) => Number(e.querySelector('.amount')?.textContent) > 0)?.dataset.goods ?? null);
     if (!goods) throw new Error('the colony has no goods in its warehouse to load');
+
+    // Exercise the live Shift-load question but leave the original drag tests their full stock.
+    await scanner.locator('[data-switch-action="worker-cargo"]').waitFor({ label: 'switch cargo' });
+    await scanTo('worker-cargo');
+    await scanTo('worker-pick-' + shipId);
+    await scanTo('worker-load');
+    await scanTo('worker-pick-0');
+    await scanTo('worker-amount');
+    const cancel = scanner.locator('[data-switch-action="trade-cancel"]');
+    await cancel.waitFor({ timeout: 20000, label: 'colony quantity question' });
+    await scanTo('trade-cancel');
+    await scanner.locator('[data-switch-action="worker-cargo"]').waitFor({ label: 'back in the colony' });
+    if (await cargo.locator('[data-goods]').count()) throw new Error('cancelling the switch load changed cargo');
+    await page.evaluate(() => (window.__hold = 'colony'));
+    await exitScanner();
     // A plain drag with the real mouse (#358): hit-tested at the pointer's position, with moves in between. The
     // goods of the warehouse go aboard the ship's cargo, and back; a ghost that took the release would lose it.
     const realDrag = async (from: Locator, to: Locator, what: string) => {

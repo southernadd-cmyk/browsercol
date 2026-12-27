@@ -1193,18 +1193,18 @@ const contextMenus: ContextMenus = {
 watchCompact();
 lockEscapeInFullScreen(document, (navigator as { keyboard?: KeyboardLock }).keyboard, renderSide);
 // The menus' Save entries depend on whether a window is open.
+const canManageColony = () => menuReady && !!lastTurn?.ourTurn && !!colonyClient;
 const tradeChoices = tradeMenu(
   dialogQueue.current,
-  () => menuReady && !!lastTurn?.ourTurn && hasEurope(),
+  () => {
+    const parent = dialogQueue.under();
+    if (parent?.kind === 'colony') return canManageColony() && !parent.event.readOnly;
+    return menuReady && !!lastTurn?.ourTurn && hasEurope();
+  },
   europeButtons,
   renderSide,
 );
-const workerChoices = workerMenu(
-  dialogQueue.current,
-  () => menuReady && !!lastTurn?.ourTurn && !!colonyClient,
-  colonyMoves,
-  renderSide,
-);
+const workerChoices = workerMenu(dialogQueue.current, canManageColony, colonyMoves, renderSide);
 dialogQueue.subscribe(() => {
   workerChoices.reset();
   tradeChoices.reset();
@@ -1366,9 +1366,13 @@ function switchContext(): SwitchContext {
   if (dialog && !covered) {
     const close = (id: string) => colonyMoves.close(id);
     // A land claim or refusal can cover the colony. Never supply a name for a text field opened by hand.
-    const overColony = dialogQueue.under()?.kind === 'colony' && dialog.kind !== 'input';
-    const overEurope = dialogQueue.under()?.kind === 'europe';
-    if (dialog.kind === 'europe' || (overEurope && dialog.kind === 'amount')) return tradeChoices.read(dialog);
+    const parent = dialogQueue.under();
+    const overColony = parent?.kind === 'colony' && dialog.kind !== 'input';
+    const overEurope = parent?.kind === 'europe';
+    const cargoAmount = parent?.kind === 'colony' && !parent.event.readOnly;
+    if (dialog.kind === 'europe' || (dialog.kind === 'amount' && (overEurope || cargoAmount))) {
+      return tradeChoices.read(dialog);
+    }
     const reply = switchFounding || overColony || (overEurope && dialog.kind !== 'input');
     const question = colonyContext(dialog, reply, dialogQueue.current, close);
     if (question && dialog.kind === 'colony') return workerChoices.read(dialog, question);
@@ -1993,6 +1997,7 @@ function drawMap(m: MapView) {
   const newTurn = lastTurn?.turn !== m.turn;
   lastTurn = m;
   if (newTurn || !m.ourTurn) {
+    workerChoices.reset();
     tradeChoices.reset();
     if (mapBrowse) setMapBrowse(null);
     else if (unitPage) setUnitPage(null);

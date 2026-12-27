@@ -65,3 +65,12 @@ Back returns to the list and Cancel sends no quantity. Confirm is a separate cho
 Boycotts, passengers and missing quotes are excluded from trades. A refreshed panel invalidates a pending selection.
 This slice covers the Europe market, not cargo handling at colonies, boarding, sailing, arrears or trade routes.
 No Hub registration or physical-device sign-off.
+
+## BC10b — Colony cargo
+At a colony you control, choose Ship cargo, then a ship in port. Load goods lists positive warehouse stock.
+Unload goods lists individual cargo stacks, not passengers. Numbered rows distinguish ships with the same name
+and repeated goods. More cycles through four entries at a time. Back returns to the previous page.
+Review the direction, ship and available stock. Choose amount uses the normal Shift-drag command and the
+game's quantity limits. Cancel sends no quantity. A panel refresh or change of turn clears the selection.
+This does not add boarding, ship-to-ship transfers, sailing, trade routes or Hub registration.
+Physical switches still need testing.

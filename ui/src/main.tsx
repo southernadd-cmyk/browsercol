@@ -1370,7 +1370,8 @@ function switchContext(): SwitchContext {
     const overColony = parent?.kind === 'colony' && dialog.kind !== 'input';
     const overEurope = parent?.kind === 'europe';
     const cargoAmount = parent?.kind === 'colony' && !parent.event.readOnly;
-    if (dialog.kind === 'europe' || (dialog.kind === 'amount' && (overEurope || cargoAmount))) {
+    const destination = overEurope && dialog.kind === 'choice' && dialog.ask.onlyMine !== undefined;
+    if (dialog.kind === 'europe' || destination || (dialog.kind === 'amount' && (overEurope || cargoAmount))) {
       return tradeChoices.read(dialog);
     }
     const reply = switchFounding || overColony || (overEurope && dialog.kind !== 'input');

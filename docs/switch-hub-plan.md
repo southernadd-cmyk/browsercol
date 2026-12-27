@@ -91,3 +91,12 @@ The confirmation button names the action, person and ship so the scanner can rea
 Back returns to the same page without moving anyone. A panel refresh cancels the review.
 The engine checks boarding limits. This does not add sailing, recruitment, transfers between ships,
 Hub registration or physical switch sign-off.
+
+## BC10e — Sailing from Europe
+Choose Europe and trade → Ships in port, select a ship that is not under repair and choose Sail.
+Check the ship before asking the game for a destination. If the game asks to clear a trade route,
+accepting that change can remove the route even if you later cancel the destination.
+Cancel is first on the list. Scan up to four enabled destinations per page, with travel time when
+available. Show all destinations includes foreign ports. Review the destination, then confirm or
+go Back to the same page. The game still asks about leaving people on the docks when applicable.
+This does not add mid-voyage redirection, trade route editing, Hub registration or device sign-off.

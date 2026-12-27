@@ -4,11 +4,15 @@ import type { SwitchAction, SwitchContext } from './switch-panel';
 
 type Europe = Extract<Dialog, { kind: 'europe' }>;
 type Amount = Extract<Dialog, { kind: 'amount' }>;
+type Destination = Extract<Dialog, { kind: 'choice' }>;
 type Quote = { id: string; label: string; stack: number };
 type Page = {
   offset: number;
   prices?: boolean;
   ship?: number;
+  sailing?: boolean;
+  allPorts?: boolean;
+  destination?: number;
   side?: 'buy' | 'sell' | 'board' | 'leave';
   passenger?: number;
   quote?: Quote;
@@ -40,14 +44,14 @@ function offers(e: Europe['event'], ship: number, side: 'buy' | 'sell'): Quote[]
 export function tradeMenu(
   current: () => Dialog | null,
   ourTurn: () => boolean,
-  moves: Pick<EuropeButtons, 'buy' | 'sell' | 'board' | 'leave'>,
+  moves: Pick<EuropeButtons, 'buy' | 'sell' | 'board' | 'leave' | 'sail'>,
   draw: () => void,
 ) {
   let page: Page | null = null;
   const reset = () => {
     page = null;
   };
-  const read = (dialog: Europe | Amount): SwitchContext => {
+  const read = (dialog: Europe | Amount | Destination): SwitchContext => {
     const here = page;
     const go = (next: Page | null) => {
       page = next;
@@ -75,6 +79,34 @@ export function tradeMenu(
       return [button('more', next ? 'More' : 'First page', () => go({ ...here, offset: next }))];
     };
     const home = { offset: 0 };
+    if (dialog.kind === 'choice') {
+      const { text, choices, cancel, onlyMine } = dialog.ask;
+      const stop = button('cancel', cancel ?? 'Cancel', () => dialog.done(null));
+      if (!ourTurn() || onlyMine === undefined) return panel(text, [stop]);
+      // The engine expects the original index, not the position after filtering or paging.
+      const ports = choices.flatMap((c, index) => {
+        if (!c.enabled || c.cancel || (c.foreign && !here?.allPorts)) return [];
+        const turns = c.turns === undefined ? '' : ' · ' + c.turns + (c.turns === 1 ? ' turn' : ' turns');
+        return [{ index, label: c.text + turns }];
+      });
+      const selected = here?.destination;
+      const list = { offset, allPorts: here?.allPorts };
+      if (selected !== undefined) {
+        const port = ports.find((p) => p.index === selected);
+        if (!port) return panel(text, [stop]);
+        const confirm = () => {
+          if (ourTurn()) dialog.done(selected);
+        };
+        return panel(text, [back(list), stop, button('confirm', 'Sail to ' + port.label, confirm)]);
+      }
+      const rows = ports.slice(offset, offset + size).map((p) => {
+        return button('port-' + p.index, p.label, () => go({ ...list, destination: p.index }));
+      });
+      const filter = () => go({ ...home, allPorts: !here?.allPorts });
+      const toggle = button('filter', here?.allPorts ? onlyMine : 'Show all destinations', filter);
+      const extra = choices.some((c) => c.foreign && c.enabled && !c.cancel) ? [toggle] : [];
+      return panel(text, [stop, ...rows, ...more(ports.length), ...extra]);
+    }
     if (dialog.kind === 'amount') {
       const { text, name, max, value, values, cancel } = dialog.ask;
       const goods = name ?? 'goods';
@@ -126,6 +158,19 @@ export function tradeMenu(
     const name = ship + 1 + '. ' + carrier.name;
     const port = { offset: Math.floor(ship / size) * size };
     const passengers = (carrier.cargo ?? []).filter((entry) => entry.kind === 'unit');
+    if (here.sailing) {
+      const depart = () => {
+        if (!ourTurn() || carrier.repair) return;
+        reset();
+        draw();
+        // The engine asks about an assigned route, the destination and anyone left on the docks.
+        moves.sail(carrier.id);
+      };
+      return panel(name + ' · ' + e.headings.toAmerica + '?', [
+        back({ ...home, ship }),
+        button('depart', 'Choose destination for ' + name, depart),
+      ]);
+    }
     if (!side) {
       const board = () => go({ ...home, ship, side: 'board' });
       const leave = () => go({ ...home, ship, side: 'leave' });
@@ -135,6 +180,7 @@ export function tradeMenu(
         button('sell', 'Sell cargo', () => go({ ...home, ship, side: 'sell' }), offers(e, ship, 'sell').length > 0),
         button('board', 'Board ship', board, carrier.cargo !== undefined && e.docks.length > 0),
         button('leave', 'Go ashore', leave, passengers.length > 0),
+        button('sail', e.buttons.sail, () => go({ ...home, ship, sailing: true }), !carrier.repair),
       ]);
     }
     if (side === 'board' || side === 'leave') {

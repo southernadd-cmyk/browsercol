@@ -66,6 +66,13 @@ for (const name of browsers) {
       { timeout: 60_000 },
     );
 
+    await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Switch controls' }).focus();
+    await page.keyboard.press('Enter');
+    const scanner = page.getByRole('region', { name: 'Switch controls' });
+    await scanner.getByRole('button', { name: 'Use two switches' }).click();
+    await page.waitForFunction(() => document.querySelector('[data-switch-mode="manual"]'));
+
     // The Europe panel is kept open, so that the script can trade in it.
     await page.evaluate(() => (window.__hold = 'europe'));
     await page.click('button[data-command=showEurope]');
@@ -130,6 +137,30 @@ for (const name of browsers) {
       });
     const afterSell = await goldAfter(page, afterBuy);
     check(`${name}: selling ${goodName} pays the gold`, afterSell > afterBuy, `${afterBuy} -> ${afterSell}`);
+
+    // Reach the real destination question by switch and cancel before the pointer test.
+    await page.evaluate(() => (window.__hold = 'europe,choice'));
+    const scanTo = async (id: string) => {
+      const target = scanner.locator('[data-switch-action="' + id + '"]');
+      if (await target.isDisabled()) throw new Error('unavailable switch choice: ' + id);
+      const count = await scanner.getByRole('button').count();
+      for (let i = 0; i <= count; i++) {
+        await page.keyboard.press('Space');
+        if ((await target.getAttribute('data-scan-highlight')) === 'true') {
+          await page.keyboard.press('Enter');
+          return;
+        }
+      }
+      throw new Error('switch scan missed ' + id);
+    };
+    for (const id of ['trade-ships', 'trade-ship-0', 'trade-sail', 'trade-depart']) await scanTo(id);
+    await scanner.locator('[data-switch-action^="trade-port-"]').first().waitFor({ timeout: 60_000 });
+    await scanTo('trade-cancel');
+    await scanner.locator('[data-switch-action="trade-ships"]').waitFor({ timeout: 60_000 });
+    const docked = panel.locator('[data-list=inPort] [data-unit]').first();
+    await docked.waitFor({ timeout: 60_000 });
+    await page.evaluate(() => (window.__hold = 'europe'));
+    check(`${name}: cancelling the switch destination leaves the ship in port`, await docked.isVisible());
 
     // Drag the ship onto the ships sailing to America: it sets sail.
     await panel.locator('[data-list=inPort] [data-unit]').first().dragTo(panel.locator('[data-list=toAmerica]'));

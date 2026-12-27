@@ -17,6 +17,7 @@ function setup(event = europe) {
       sell: (goods, ship, ask, stack) => calls.push(['sell', goods, ship, ask, stack]),
       board: (unit, ship) => calls.push(['board', unit, ship]),
       leave: (unit) => calls.push(['leave', unit]),
+      sail: (ship) => calls.push(['sail', ship]),
     },
     () => undefined,
   );
@@ -24,7 +25,7 @@ function setup(event = europe) {
   showEurope(queue, event);
   const read = () => {
     const d = queue.current();
-    if (d?.kind !== 'europe' && d?.kind !== 'amount') throw new Error('No trade panel');
+    if (d?.kind !== 'europe' && d?.kind !== 'amount' && d?.kind !== 'choice') throw new Error('No trade panel');
     return menu.read(d);
   };
   const buttons = () => read().actions.filter((a) => a.enabled);
@@ -252,6 +253,89 @@ describe('Europe market with switches', () => {
     late.run();
     expect(ids()).toEqual(['close']);
     expect(calls).toEqual([]);
+  });
+
+  it('reviews the chosen ship once, never on Back, during repairs or from a stale panel', () => {
+    const fleet = Array.from({ length: 5 }, (_, i) => ({ ...europe.inPort[0], id: 'ship:' + i }));
+    fleet[0] = { ...fleet[0], repair: 'Repair(2)' };
+    const event = { ...europe, inPort: fleet };
+    for (const mode of ['auto', 'manual'] as const) {
+      const { queue, use, pick, ids, calls, end } = setup(event);
+      const review = () => {
+        for (const id of ['ships', 'more', 'ship-4', 'sail']) use(mode, id);
+        expect(ids()).toEqual(['back', 'depart']);
+        return pick('depart');
+      };
+      for (const id of ['ships', 'ship-0']) use(mode, id);
+      expect(ids().includes('sail')).toBe(false);
+      for (const id of ['back', 'more', 'ship-4', 'sail']) use(mode, id);
+      const old = pick('depart');
+      use(mode, 'back');
+      old.run();
+      use(mode, 'back');
+      expect(ids()).toEqual(['back', 'ship-4', 'more']);
+      use(mode, 'back');
+      const stale = review();
+      showEurope(queue, { ...event, inPort: [...fleet].reverse() });
+      stale.run();
+      showEurope(queue, event);
+      const once = review();
+      expect(calls).toEqual([]);
+      use(mode, 'depart');
+      once.run();
+      expect(calls).toEqual([['sail', fleet[4].id]]);
+      const late = review();
+      end();
+      late.run();
+      expect(calls.length).toBe(1);
+    }
+  });
+
+  it('preserves engine indexes through filtering, paging, review and Back in both modes', async () => {
+    const row = { text: 'Port', enabled: true, ok: false, cancel: false, default: false, turns: 2 };
+    const choices = [{ ...row, foreign: true }, { ...row, enabled: false }, ...Array.from({ length: 5 }, () => row)];
+    const ask = { text: 'Where?', cancel: 'Cancel', onlyMine: 'My colonies', tile: null, object: null, choices };
+    for (const mode of ['auto', 'manual'] as const) {
+      const { queue, use, ids, pick, calls } = setup();
+      const reply = queue.ask('choice', ask);
+      expect(ids()).toEqual(['cancel', 'port-2', 'port-3', 'port-4', 'port-5', 'more', 'filter']);
+      use(mode, 'more');
+      use(mode, 'port-6');
+      const old = pick('confirm');
+      expect(old.label.includes('2 turns')).toBe(true);
+      use(mode, 'back');
+      old.run();
+      expect(ids()).toEqual(['cancel', 'port-6', 'more', 'filter']);
+      use(mode, 'port-6');
+      use(mode, 'confirm');
+      expect(await reply).toBe(6);
+      const again = queue.ask('choice', ask);
+      use(mode, 'filter');
+      use(mode, 'port-0');
+      use(mode, 'cancel');
+      expect(await again).toBeNull();
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('never confirms a replaced destination or a late choice and always leaves Cancel', async () => {
+    const row = { text: 'Port', enabled: true, ok: false, cancel: false, default: true };
+    const ask = { text: 'Where?', cancel: 'Cancel', onlyMine: 'Mine', tile: null, object: null, choices: [row] };
+    const { queue, pick, ids, end } = setup();
+    const reply = queue.ask('choice', ask);
+    pick('port-0').run();
+    const first = pick('confirm');
+    pick('cancel').run();
+    expect(await reply).toBeNull();
+    const next = queue.ask('choice', ask);
+    first.run();
+    pick('port-0').run();
+    const late = pick('confirm');
+    end();
+    late.run();
+    expect(ids()).toEqual(['cancel']);
+    pick('cancel').run();
+    expect(await next).toBeNull();
   });
 
   it('keeps Back on later pages and never trades from an old quantity review', async () => {

@@ -1,11 +1,16 @@
 import type { Dialog } from './dialogs';
 import type { SwitchAction, SwitchContext } from './switch-panel';
 
+// A text field belongs to whoever opened it, unless a switch order raised it with a name to accept.
+export function canAnswer(dialog: Dialog, founding: boolean, busy: boolean): boolean {
+  return founding || dialog.kind !== 'input' || (busy && !!dialog.ask.value?.trim());
+}
+
 // Keep the existing scanner alive while the engine waits for a reply. A new
 // question, even one with the same buttons, always starts from neutral.
 export function colonyContext(
   dialog: Dialog,
-  founding: boolean,
+  reply: boolean,
   current: () => Dialog | null,
   close: (id: string) => void,
 ): SwitchContext | null {
@@ -30,12 +35,13 @@ export function colonyContext(
     const { name, id } = dialog.event;
     return panel(name, [action('close', 'Return to map', () => close(id))]);
   }
-  if (!founding) return null;
+  if (!reply) return null;
   switch (dialog.kind) {
     case 'confirm': {
       const { text, ok, cancel } = dialog.ask;
+      // Like the dialog, leave out a cancel the game does not offer, unless there would be no answer at all.
       return panel(text, [
-        action('cancel', cancel ?? 'Cancel', () => dialog.done(false)),
+        ...(cancel === null && ok !== null ? [] : [action('cancel', cancel ?? 'Cancel', () => dialog.done(false))]),
         ...(ok === null ? [] : [action('accept', ok, () => dialog.done(true))]),
       ]);
     }
@@ -46,7 +52,8 @@ export function colonyContext(
       const buttons = choices.flatMap((c, index) =>
         c.cancel ? [] : [action('option-' + index, c.text, () => dialog.done(index), c.enabled)],
       );
-      const back = cancelIndex < 0 ? cancel : choices[cancelIndex].text;
+      const offered = cancelIndex < 0 ? cancel : choices[cancelIndex].text;
+      const back = offered ?? (buttons.some((b) => b.enabled) ? null : 'Cancel');
       if (back !== null) {
         buttons.unshift(action('cancel', back, () => dialog.done(cancelIndex < 0 ? null : cancelIndex)));
       }
@@ -63,6 +70,15 @@ export function colonyContext(
     case 'information':
     case 'error':
       return panel(dialog.event.text, [action('ok', dialog.event.ok, () => dialog.done())]);
+    case 'event':
+      return panel(dialog.ask.header, [action('ok', dialog.ask.ok, () => dialog.done(true))]);
+    case 'eventPanel':
+      return panel(dialog.event.header, [action('ok', dialog.event.ok, () => dialog.done())]);
+    case 'messages': {
+      const { title, messages, ok } = dialog.event;
+      const text = messages.length === 1 ? messages[0].text : (title ?? messages.length + ' messages');
+      return panel(text, [action('ok', ok, () => dialog.done())]);
+    }
     default:
       return null;
   }

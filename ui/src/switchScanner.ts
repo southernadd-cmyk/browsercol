@@ -63,15 +63,15 @@ export function scan(state: ScanState, event: ScanEvent): ScanResult {
       return result({ ...state, parked: true, index: -1 });
     case 'tick':
       return state.mode === 'auto' && !state.parked && !state.braked && !state.speaking ? advance() : result();
+    // Speech holds the next automatic step, never a press: a player may answer before the label is finished.
     case 'space':
-      if (state.parked || state.speaking) return result();
+      if (state.parked) return result();
       return state.mode === 'manual'
         ? advance()
         : state.options.spaceBrake
           ? result({ ...state, braked: !state.braked })
           : result();
     case 'enter':
-      if (state.speaking) return result();
       if (state.parked) return result({ ...state, parked: false, loops: 0 });
       return state.index < 0
         ? result()

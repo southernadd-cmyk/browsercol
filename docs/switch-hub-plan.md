@@ -100,3 +100,11 @@ Cancel is first on the list. Scan up to four enabled destinations per page, with
 available. Show all destinations includes foreign ports. Review the destination, then confirm or
 go Back to the same page. The game still asks about leaving people on the docks when applicable.
 This does not add mid-voyage redirection, trade route editing, Hub registration or device sign-off.
+
+## BC10f — Questions on the map
+Questions and notices the game raises on the map now use the switch panel, as they do over a colony or Europe:
+choosing who goes ashore, yes or no questions, event pictures, notices and turn messages. A name the game
+suggests during a switch order, such as for new land, can be accepted. The refusing answer comes first when the
+game offers one. Text fields opened by hand still use the ordinary dialog.
+Wait for speech holds only the next automatic step. A press during a spoken label now counts at once.
+Attacks, negotiations, founding fathers and picking goods to dump or capture remain BC11 and later.

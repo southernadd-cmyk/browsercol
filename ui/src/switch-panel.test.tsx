@@ -184,4 +184,38 @@ describe('the hosted switch panel', () => {
       Object.defineProperty(window, 'parent', original);
     }
   });
+
+  it('takes a press while the label is still being spoken', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'parent')!;
+    const speak = vi.fn(() => true);
+    const hub = {
+      location: { origin: window.location.origin, pathname: '/switch/' },
+      NarbeScanManager: { getSettings: () => ({ autoScan: false, waitForSpeech: true }) },
+      NarbeVoiceManager: { getSettings: () => ({ ttsEnabled: true }) },
+      SwitchHubSpeech: { version: 1, speak, cancel: () => true },
+      postMessage: vi.fn(),
+    };
+    Object.defineProperty(window, 'parent', { configurable: true, value: hub });
+    try {
+      const { run, unmount } = setup();
+      const next = () => {
+        act(() => {
+          vi.advanceTimersByTime(100);
+        });
+        press('Space');
+      };
+      // The bridge never reports an end, so every label here is still being spoken at the next press.
+      next();
+      expect(speak).toHaveBeenLastCalledWith(window, 'Next unit', expect.any(Function));
+      next();
+      expect(screen.getByRole('button', { name: 'Switch controls off' }).dataset.scanHighlight).toBe('true');
+      next();
+      next();
+      press('Enter');
+      expect(run).toHaveBeenCalledTimes(1);
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'parent', original);
+    }
+  });
 });

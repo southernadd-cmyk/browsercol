@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { dialogs } from './dialogs';
-import { colonyContext } from './switch-colony';
+import { canAnswer, colonyContext } from './switch-colony';
+import type { GuiEvents } from './webgui';
 
 const ask = { text: 'Name your colony', value: 'Plymouth', ok: 'OK', cancel: 'Cancel', tile: 'tile:7' };
 
@@ -62,5 +63,84 @@ describe('founding with switches', () => {
     action('option-0').run();
     action('option-1').run();
     expect(await reply).toBe(1);
+  });
+});
+
+describe('questions on the map', () => {
+  const map = () => {
+    const queue = dialogs();
+    const current = () => {
+      const d = queue.current();
+      if (!d) throw new Error('No current question');
+      return d;
+    };
+    const read = (busy = true) =>
+      colonyContext(current(), canAnswer(current(), false, busy), queue.current, () => undefined);
+    const labels = () => read()?.actions.map((a) => a.label);
+    const pick = (label: string) => {
+      const found = read()?.actions.find((a) => a.label === label);
+      if (!found) throw new Error('Missing ' + label);
+      return found;
+    };
+    return { queue, read, labels, pick };
+  };
+  const row = { text: 'Dutch Soldier', enabled: true, ok: false, cancel: false, default: false };
+  const place = { tile: null, object: null };
+
+  it('offers everyone aboard when the ship lands, with None first', async () => {
+    const { queue, read, labels, pick } = map();
+    const choices = [row, { ...row, text: 'Dutch Pioneer' }, { ...row, text: 'All' }];
+    const ask = { text: 'Do you wish to disembark?', cancel: 'None', choices, ...place };
+    const all = queue.ask('choice', ask);
+    expect(read()).toMatchObject({ blocked: false, prompt: ask.text });
+    expect(labels()).toEqual(['None', 'Dutch Soldier', 'Dutch Pioneer', 'All']);
+    const stale = pick('All');
+    stale.run();
+    expect(await all).toBe(2);
+    const none = queue.ask('choice', ask);
+    stale.run();
+    pick('None').run();
+    expect(await none).toBeNull();
+  });
+
+  it('invents a cancel only when nothing else could answer', async () => {
+    const { queue, labels, pick } = map();
+    const ask = { text: 'Well?', cancel: null, ...place };
+    const choice = queue.ask('choice', { ...ask, choices: [row] });
+    expect(labels()).toEqual(['Dutch Soldier']);
+    pick('Dutch Soldier').run();
+    expect(await choice).toBe(0);
+    const stuck = queue.ask('choice', { ...ask, choices: [{ ...row, enabled: false }] });
+    pick('Cancel').run();
+    expect(await stuck).toBeNull();
+    const confirm = queue.ask('confirm', { ...ask, ok: 'OK', defaultOk: true, header: null });
+    expect(labels()).toEqual(['OK']);
+    pick('OK').run();
+    expect(await confirm).toBe(true);
+  });
+
+  it('closes the landing picture and the messages that follow', async () => {
+    const { queue, labels, pick } = map();
+    const landing = queue.ask('event', { header: 'Landfall', image: null, footer: null, ok: 'Close' });
+    expect(labels()).toEqual(['Close']);
+    pick('Close').run();
+    expect(await landing).toBe(true);
+    const event = { title: 'Report', messages: [], ok: 'OK', popup: false } as unknown as GuiEvents['messages'];
+    queue.show('messages', event);
+    pick('OK').run();
+    expect(queue.current()).toBeNull();
+  });
+
+  it('accepts a name only from a switch order, and leaves other text fields and dialogs alone', async () => {
+    const { queue, read, pick } = map();
+    const name = queue.ask('input', { ...ask, value: 'New Holland' });
+    expect(read(false)).toBeNull();
+    pick('Use name: New Holland').run();
+    expect(await name).toBe('New Holland');
+    void queue.ask('input', { ...ask, value: ' ' });
+    expect(read()).toBeNull();
+    queue.current()?.done(null as never);
+    void queue.ask('names', {} as never);
+    expect(read()).toBeNull();
   });
 });

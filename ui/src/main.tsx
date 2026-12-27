@@ -156,7 +156,7 @@ import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
-import { colonyContext } from './switch-colony';
+import { canAnswer, colonyContext } from './switch-colony';
 import { tradeMenu } from './switch-trade';
 import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
@@ -1365,16 +1365,15 @@ function switchContext(): SwitchContext {
   const covered = otherPanelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
   if (dialog && !covered) {
     const close = (id: string) => colonyMoves.close(id);
-    // A land claim or refusal can cover the colony. Never supply a name for a text field opened by hand.
     const parent = dialogQueue.under();
-    const overColony = parent?.kind === 'colony' && dialog.kind !== 'input';
     const overEurope = parent?.kind === 'europe';
     const cargoAmount = parent?.kind === 'colony' && !parent.event.readOnly;
     const destination = overEurope && dialog.kind === 'choice' && dialog.ask.onlyMine !== undefined;
     if (dialog.kind === 'europe' || destination || (dialog.kind === 'amount' && (overEurope || cargoAmount))) {
       return tradeChoices.read(dialog);
     }
-    const reply = switchFounding || overColony || (overEurope && dialog.kind !== 'input');
+    // The game can ask on the map as well as over a panel: disembarking, say, or a land claim over the colony.
+    const reply = canAnswer(dialog, switchFounding, switchBusy);
     const question = colonyContext(dialog, reply, dialogQueue.current, close);
     if (question && dialog.kind === 'colony') return workerChoices.read(dialog, question);
     if (question) return question;

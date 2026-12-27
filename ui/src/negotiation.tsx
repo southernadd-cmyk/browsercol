@@ -10,9 +10,9 @@ import { Box, ButtonRow, Heading } from './frame';
 import type { GuiQuestions, TradeItem, TradeKind, TradeOption } from './webgui';
 import './negotiation.css';
 
-type Ask = GuiQuestions['negotiation']['ask'];
+export type Ask = GuiQuestions['negotiation']['ask'];
 type Answer = NonNullable<GuiQuestions['negotiation']['answer']>;
-type Side = 'offer' | 'demand';
+export type Side = 'offer' | 'demand';
 
 /** What an item is called on its row. */
 const TAGS: Record<TradeKind, string> = {
@@ -25,7 +25,7 @@ const TAGS: Record<TradeKind, string> = {
 };
 
 /** The button that opens each kind's picker. */
-const ADD_LABELS: Partial<Record<TradeKind, string>> = {
+export const ADD_LABELS: Partial<Record<TradeKind, string>> = {
   gold: 'Gold',
   colony: 'Colony',
   goods: 'Goods',
@@ -34,19 +34,51 @@ const ADD_LABELS: Partial<Record<TradeKind, string>> = {
 };
 
 /** What a stance means, as the player reads it. FreeCol's own names are the buttons'. */
-const STANCE_TEXT: Record<string, string> = {
+export const STANCE_TEXT: Record<string, string> = {
   CEASE_FIRE: 'Stop fighting for now. Not yet peace.',
   PEACE: 'Neither side attacks the other.',
   ALLIANCE: 'Stand together against common enemies.',
 };
 
-const itemText = (i: TradeItem) =>
+export const itemText = (i: TradeItem) =>
   i.kind === 'gold' ? `${i.amount} gold` : i.kind === 'incite' ? `Declare war on ${i.text}` : i.text;
 
 const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 
 /** "A, B and C" of the items on one side, or "nothing". */
 export const said = (items: TradeItem[]) => (items.length === 0 ? 'nothing' : list(items.map(itemText)));
+
+/** Gold that its side cannot pay. */
+export const overdrawn = (ask: Ask, i: TradeItem) => {
+  const limit = i.side === 'offer' ? ask.gold.ours : ask.gold.theirs;
+  return i.kind === 'gold' && (i.amount < 1 || (limit !== null && i.amount > limit));
+};
+
+/** The items with one more, which replaces another of a kind there is only one of. */
+export const withItem = (ask: Ask, items: TradeItem[], item: TradeItem) => {
+  const unique = ask.options.some((o) => o.kind === item.kind && o.unique);
+  return [...items.filter((i) => !(unique && i.kind === item.kind)), item];
+};
+
+/**
+ * The choices of an option that are still to add, each key once: a ship's goods come in loads of 100, so 200
+ * muskets would be two choices of one key, which the picker cannot tell apart.
+ */
+export const leftToAdd = (o: TradeOption, items: TradeItem[]) =>
+  (o.unique
+    ? o.choices
+    : o.choices.filter((c) => !items.some((i) => i.kind === o.kind && i.side === o.side && i.key === c.key))
+  ).filter((c, n, all) => all.findIndex((d) => d.key === c.key) === n);
+
+/** What sending the treaty is called. */
+export const sendText = (ask: Ask, counter: boolean) =>
+  counter || ask.context === 'contact'
+    ? 'Send counter-offer'
+    : ask.context === 'trade'
+      ? 'Propose trade'
+      : ask.context === 'tribute'
+        ? 'Make demand'
+        : 'Propose treaty';
 
 /** What is being picked to add: the side it is for, its kind, and what has been entered or chosen so far. */
 interface Pick {
@@ -79,18 +111,12 @@ export function useNegotiation(
       done({ status, items: sent });
   const trade = ask.context === 'trade';
 
-  /** Gold that its side cannot pay. */
-  const overdrawn = (i: TradeItem) => {
-    const limit = i.side === 'offer' ? ask.gold.ours : ask.gold.theirs;
-    return i.kind === 'gold' && (i.amount < 1 || (limit !== null && i.amount > limit));
-  };
   const problems = items
-    .filter(overdrawn)
+    .filter((i) => overdrawn(ask, i))
     .map((i) => `${i.side === 'offer' ? ask.nation : ask.other} cannot pay ${i.amount} gold.`);
 
-  const unique = (kind: TradeKind) => ask.options.some((o) => o.kind === kind && o.unique);
   const add = (item: TradeItem) => {
-    setItems([...items.filter((i) => !(unique(item.kind) && i.kind === item.kind)), item]);
+    setItems(withItem(ask, items, item));
     setPick(null);
   };
   const remove = (item: TradeItem) => setItems(items.filter((i) => i !== item));
@@ -102,15 +128,7 @@ export function useNegotiation(
     ]);
   };
 
-  /**
-   * The choices of a picker that are still to add, each key once: a ship's goods come in loads of 100, so 200
-   * muskets would be two choices of one key, which the picker cannot tell apart.
-   */
-  const left = (o: TradeOption) =>
-    (o.unique
-      ? o.choices
-      : o.choices.filter((c) => !items.some((i) => i.kind === o.kind && i.side === o.side && i.key === c.key))
-    ).filter((c, n, all) => all.findIndex((d) => d.key === c.key) === n);
+  const left = (o: TradeOption) => leftToAdd(o, items);
   const optionFor = (p: Pick) => ask.options.find((o) => o.kind === p.kind && o.side === p.side);
   const amountError = (p: Pick, o: TradeOption) => {
     const n = p.amount;
@@ -198,7 +216,7 @@ export function useNegotiation(
         </section>
       );
     };
-    const cant = items.some((i) => i.side === 'offer' && overdrawn(i));
+    const cant = items.some((i) => i.side === 'offer' && overdrawn(ask, i));
     const startCounter = () => {
       setMode('edit');
       setCounter(true);
@@ -289,7 +307,7 @@ export function useNegotiation(
           {here.length === 0 && <li className="empty">Nothing yet</li>}
           {here.map((i) => {
             return (
-              <li key={`${i.kind}/${i.key}`} data-item={i.kind} className={overdrawn(i) ? 'bad' : undefined}>
+              <li key={`${i.kind}/${i.key}`} data-item={i.kind} className={overdrawn(ask, i) ? 'bad' : undefined}>
                 <span className="tag">{TAGS[i.kind]}</span>
                 <span className="txt">{itemText(i)}</span>
                 <button className="rm" aria-label={`Remove ${itemText(i)}`} onClick={() => remove(i)}>
@@ -406,14 +424,7 @@ export function useNegotiation(
     </p>
   );
 
-  const sendLabel =
-    counter || ask.context === 'contact'
-      ? 'Send counter-offer'
-      : trade
-        ? 'Propose trade'
-        : ask.context === 'tribute'
-          ? 'Make demand'
-          : 'Propose treaty';
+  const sendLabel = sendText(ask, counter);
   const walkAway = ask.cancellable && ask.context !== 'contact';
 
   return {

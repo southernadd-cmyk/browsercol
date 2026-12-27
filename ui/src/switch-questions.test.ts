@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { dialogs, type Dialog } from './dialogs';
 import { canAnswer, colonyContext } from './switch-colony';
 import { questionMenu } from './switch-questions';
-import type { GuiEvents, GuiQuestions, TradeItem } from './webgui';
+import type { GuiEvents, GuiQuestions, TradeItem, TradeOption } from './webgui';
 
 function setup() {
   const queue = dialogs();
@@ -153,7 +153,7 @@ describe('another nation’s offer', () => {
     const { queue, read, labels, pick } = setup();
     const refused = queue.ask('negotiation', ask);
     expect(read()?.prompt).toBe('French makes an offer · Relations: Peace · We give 40 gold · They give nothing');
-    expect(labels()).toEqual(['Refuse', 'Accept']);
+    expect(labels()).toEqual(['Refuse', 'Change the offer', 'Accept']);
     pick('Refuse');
     expect(await refused).toEqual({ status: 'reject', items: ask.items });
     const accepted = queue.ask('negotiation', ask);
@@ -172,16 +172,127 @@ describe('another nation’s offer', () => {
       cancellable: false,
       items: [peace],
     });
-    expect(labels()).toEqual(['Accept']);
+    expect(labels()).toEqual(['Change the offer', 'Accept']);
     pick('Accept');
     expect(await met).toEqual({ status: 'propose', items: [peace] });
   });
-  it('leaves an offer of our own without sending it', async () => {
+  const choices = (...names: string[]) => names.map((n) => ({ key: n, amount: 0, text: n }));
+  const options: TradeOption[] = [
+    {
+      kind: 'stance',
+      side: null,
+      label: 'Relations',
+      unique: true,
+      choices: [{ key: 'PEACE', amount: 0, text: 'Peace' }],
+      empty: null,
+    },
+    { kind: 'gold', side: 'offer', label: 'Gold', unique: true, max: 50, choices: [], empty: null },
+    { kind: 'gold', side: 'demand', label: 'Gold', unique: true, max: 10000, choices: [], empty: null },
+    { kind: 'colony', side: 'offer', label: 'Colony', unique: false, choices: [], empty: 'None' },
+    {
+      kind: 'unit',
+      side: 'demand',
+      label: 'Unit',
+      unique: false,
+      choices: choices('A', 'B', 'C', 'D', 'E'),
+      empty: null,
+    },
+  ];
+  it('is changed one item at a time, read out, and sent', async () => {
+    const { queue, read, labels, pick } = setup();
+    const reply = queue.ask('negotiation', { ...ask, options });
+    expect(labels()).toEqual(['Refuse', 'Change the offer', 'Accept']);
+    pick('Change the offer');
+    expect(labels()).toEqual([
+      'Back to their offer',
+      'We give…',
+      'They give…',
+      'Relations',
+      'Take something out',
+      'Review and send',
+    ]);
+    pick('They give…');
+    expect(labels()).toEqual(['Back', 'Gold', 'Unit']);
+    pick('Unit');
+    pick('More');
+    pick('E');
+    pick('They give…');
+    pick('Unit');
+    expect(labels()).toEqual(['Back', 'A', 'B', 'C', 'D']);
+    pick('Back');
+    pick('Back');
+    pick('We give…');
+    pick('Gold');
+    expect(read()?.prompt).toContain('This replaces 40 gold');
+    expect(labels()).toEqual(['Back', '10 gold', '50 gold']);
+    pick('10 gold');
+    pick('Relations');
+    pick('No change');
+    pick('Review and send');
+    expect(read()?.prompt).toBe('Send this? · We give 10 gold · They give E');
+    expect(labels()).toEqual(['Back', 'Send counter-offer']);
+    pick('Send counter-offer');
+    expect(await reply).toEqual({
+      status: 'propose',
+      items: [
+        { kind: 'unit', side: 'demand', key: 'E', amount: 0, text: 'E' },
+        { kind: 'gold', side: 'offer', key: '', amount: 10, text: 'Gold 10' },
+      ],
+    });
+  });
+  it('goes back to their offer as it was', async () => {
+    const { queue, labels, find, pick } = setup();
+    const reply = queue.ask('negotiation', { ...ask, options });
+    pick('Change the offer');
+    pick('Take something out');
+    expect(labels()).toEqual(['Back', 'Ours: 40 gold']);
+    const stale = find('Ours: 40 gold');
+    pick('Ours: 40 gold');
+    stale.run();
+    expect(labels()).not.toContain('Take something out');
+    pick('Back to their offer');
+    pick('Accept');
+    expect(await reply).toEqual({ status: 'accept', items: ask.items });
+  });
+  it('keeps the peace of a first meeting, and asks an unknown treasury only for round amounts', () => {
     const { queue, labels, pick } = setup();
-    const own = queue.ask('negotiation', { ...ask, version: 0, items: [] });
-    expect(labels()).toEqual(['Leave without an offer']);
+    void queue.ask('negotiation', {
+      ...ask,
+      context: 'contact',
+      version: 0,
+      cancellable: false,
+      items: [peace],
+      options,
+    });
+    pick('Change the offer');
+    expect(labels()).toEqual(['Back to their offer', 'We give…', 'They give…', 'Review and send']);
+    pick('They give…');
+    pick('Gold');
+    expect(labels()).toEqual(['Back', '10 gold', '50 gold', '100 gold', '250 gold', 'More']);
+    pick('More');
+    expect(labels()).toEqual(['Back', '500 gold', '1000 gold', '2500 gold', '5000 gold', 'First page']);
+  });
+  it('makes an offer of our own, or leaves without one', async () => {
+    const { queue, labels, find, pick } = setup();
+    const own = { ...ask, version: 0, items: [], options };
+    const left = queue.ask('negotiation', own);
+    expect(labels()?.[0]).toBe('Leave without an offer');
+    expect(find('Review and send').enabled).toBe(false);
     pick('Leave without an offer');
-    expect(await own).toEqual({ status: 'reject', items: [] });
+    expect(await left).toEqual({ status: 'reject', items: [] });
+    const sent = queue.ask('negotiation', own);
+    pick('Relations');
+    pick(/^Peace: /);
+    pick('Review and send');
+    pick('Propose treaty');
+    expect(await sent).toEqual({ status: 'propose', items: [{ ...peace, key: 'PEACE' }] });
+  });
+  it('cannot send gold a side does not have', () => {
+    const { queue, read, find, pick } = setup();
+    void queue.ask('negotiation', { ...ask, gold: { ours: 10, theirs: null }, options });
+    pick('Change the offer');
+    expect(read()?.prompt).toContain('Dutch cannot pay 40 gold');
+    expect(find('Review and send').enabled).toBe(false);
   });
 });
 

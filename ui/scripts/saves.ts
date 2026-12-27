@@ -13,7 +13,7 @@
 // unless every browser gets there. The page's dialogs are answered as scripts/dialogs.ts says.
 // Chromium has the File System Access API, so its export goes through the save picker (#274); Playwright
 // cannot answer that picker, so a stand-in takes the name suggested and keeps what is written to it.
-// Last, a battle is fought by switch in a page of its own (switch-battle.ts).
+// Last, a battle is fought and a treaty made by switch, each in a page of its own (switch-battle.ts, switch-treaty.ts).
 // Run in the web image:
 //   DEV_VARIANT=web ./dev.sh node ui/scripts/saves.ts [--browsers chromium,firefox] [--keep-export DIR]
 // --keep-export copies each browser's exported .fsg to DIR (for tools/desktop-check.sh).
@@ -24,6 +24,7 @@ import { browserNames, collectPageErrors, diagnose, launchBrowser, opt, setStep,
 import { answerDialogs } from './dialogs.ts';
 import { dist, serveDist } from './serve-dist.ts';
 import { switchBattle } from './switch-battle.ts';
+import { switchTreaty } from './switch-treaty.ts';
 import type { Page } from 'playwright-core';
 
 const browsers = browserNames();
@@ -483,6 +484,11 @@ for (const name of browsers) {
     const fieldErrors = collectPageErrors(field);
     line += `; by switch, ${await switchBattle(field, server.url)}`;
     errors.push(...fieldErrors);
+    setStep('9. a treaty with two switches');
+    const table = await browser.newPage();
+    const tableErrors = collectPageErrors(table);
+    line += `, and ${await switchTreaty(table, server.url)}`;
+    errors.push(...tableErrors);
   } catch (ex) {
     failed = true;
     line = `failed: ${await diagnose(ex)}`;

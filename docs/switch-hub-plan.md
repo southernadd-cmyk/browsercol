@@ -124,7 +124,13 @@ back to an earlier turn starts a new playthrough. Autosaves, renamed saves and s
 ## BC11a — Every question has an answer
 The switch panel answers every question the game asks and closes every panel: attacks (both strengths, Back first),
 founding fathers one at a time, goods to capture or throw away, amounts, tribute, the end of a turn, the names of a
-new nation and the Go To list. Another nation's offer is put in words, to accept or refuse as it stands; changing
-one, or making one, is BC11b. The warehouse levels are typed, so there the panel offers only to close it unchanged.
-A text field somebody opened, such as renaming a colony, stays with the ordinary dialog. switch-questions.ts lists
-every kind of dialog, so a new one does not compile until it is given an answer.
+new nation and the Go To list. Another nation's offer is put in words, to accept or refuse as it stands. The
+warehouse levels are typed, so there the panel offers only to close it unchanged. A text field somebody opened, such
+as renaming a colony, stays with the ordinary dialog. switch-questions.ts lists every kind of dialog, so a new one
+does not compile until it is given an answer.
+
+## BC11b — Changing and making offers
+An offer can be changed before it is answered, and our scouts can make one: what we give, what they give, relations,
+and taking something out, one item at a time. The whole treaty is read through before it is sent, and going back to
+their offer leaves it as it was. A first meeting keeps its peace. Gold is offered in round amounts, or all of a
+treasury that is known. What can be added, and what cannot be sent, are the ordinary dialog's own rules.

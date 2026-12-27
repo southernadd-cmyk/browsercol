@@ -1,16 +1,16 @@
 // The game's questions and panels that need more than one press to answer, or more than a plain yes or no:
 // attacks, founding fathers, goods to take or throw away, other nations' offers, and a way out of every panel.
 import type { Dialog } from './dialogs';
-import { said } from './negotiation';
 import type { SwitchAction, SwitchContext } from './switch-panel';
-import type { TradeItem } from './webgui';
+import { negotiation, type Treaty } from './switch-negotiation';
 
 type Of<K extends Dialog['kind']> = Extract<Dialog, { kind: K }>;
 
 /** How far the player has got with one dialog; another dialog starts afresh. */
-type Page = { dialog: number; offset: number; picked?: number[]; allPorts?: boolean };
+type Page = { dialog: number; offset: number; picked?: number[]; allPorts?: boolean; treaty?: Treaty };
 
-const size = 4;
+/** How many things to choose from a page holds. */
+export const size = 4;
 
 export function questionMenu(current: () => Dialog | null, draw: () => void) {
   let page: Page | null = null;
@@ -88,7 +88,7 @@ export function questionMenu(current: () => Dialog | null, draw: () => void) {
         ]);
       }
       case 'negotiation':
-        return negotiation(dialog, button, panel);
+        return negotiation(dialog, here?.treaty ?? null, offset, { button, panel, more, go });
       case 'choice': {
         // The Go To list; Europe's own is switch-trade.ts, and any other choice switch-colony.ts.
         const { text, choices, cancel, onlyMine } = dialog.ask;
@@ -151,8 +151,8 @@ export function questionMenu(current: () => Dialog | null, draw: () => void) {
   return { read };
 }
 
-type Button = (id: string, label: string, run: () => void, enabled?: boolean) => SwitchAction;
-type Panel = (prompt: string, actions: SwitchAction[]) => SwitchContext;
+export type Button = (id: string, label: string, run: () => void, enabled?: boolean) => SwitchAction;
+export type Panel = (prompt: string, actions: SwitchAction[]) => SwitchContext;
 
 /** Goods to capture or to throw overboard: each press takes a lot or leaves it, and nothing happens until Done. */
 function goods(
@@ -183,34 +183,5 @@ function goods(
     ...rows,
     ...more(lots.length),
     button('done', `Done: ${picked.length} chosen`, () => dialog.done([...picked].sort((a, b) => a - b))),
-  ]);
-}
-
-/** Another nation's offer, to accept or refuse. Changing it, or making one, is BC11b. */
-function negotiation(dialog: Of<'negotiation'>, button: Button, panel: Panel): SwitchContext {
-  const { ask } = dialog;
-  const { items, other, context, version, cancellable, gold } = ask;
-  const met = context === 'contact' && version === 0;
-  const refuse = (label: string) =>
-    button('refuse', label, () => dialog.done(cancellable ? { status: 'reject', items } : null));
-  if (version === 0 && !met) {
-    return panel(`${ask.title} · ${other} · Making an offer needs the ordinary controls for now.`, [
-      refuse('Leave without an offer'),
-    ]);
-  }
-  const stance = items.find((i) => i.kind === 'stance');
-  const side = (s: TradeItem['side']) => said(items.filter((i) => i.side === s));
-  const cannotPay = items.some((i) => i.side === 'offer' && i.kind === 'gold' && i.amount > gold.ours);
-  const prompt = [
-    met ? `You have met ${other}` : `${other} makes an offer`,
-    stance && `Relations: ${stance.text}`,
-    `We give ${side('offer')}`,
-    `They give ${side('demand')}`,
-    cannotPay && 'You cannot afford this',
-  ];
-  return panel(prompt.filter(Boolean).join(' · '), [
-    // The first offer cannot be turned down, as in the ordinary dialog. It is ours, still to be sent.
-    ...(met ? [] : [refuse('Refuse')]),
-    button('accept', 'Accept', () => dialog.done({ status: met ? 'propose' : 'accept', items }), !cannotPay),
   ]);
 }

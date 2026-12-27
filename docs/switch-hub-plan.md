@@ -108,3 +108,12 @@ offers, such as for new land, can be accepted. The refusing answer comes first w
 game offers one. Text fields opened by hand still use the ordinary dialog.
 Wait for speech holds only the next automatic step. A press during a spoken label now counts at once.
 Attacks, negotiations, founding fathers and picking goods to dump or capture remain BC11 and later.
+
+## BC14a — Continue, load and save
+The switch title menu starts with Continue, naming the nation and turn, then New game and Load game. Saved games
+are listed newest first, four at a time. During play, Game menu saves to the browser under the nation and turn, or
+saves and returns to the title. It says when the game is saved. If saving fails the player stays in the game and
+can choose to leave without saving. Loading a game or returning to the title is a new page: outside the Hub the
+switch controls and scan mode now carry over to it. The Loading Save game window is skipped in switch mode, as it
+has one choice. Deleting, renaming, importing and exporting saves use the ordinary menus. Saves are still shared
+by everyone using the browser: separate saves for each Hub player are BC14b.

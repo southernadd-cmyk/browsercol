@@ -1,0 +1,98 @@
+// Saved games in the switch menus: the title's Continue and Load game, and the Game menu during play.
+import { defaultSaveName, type SaveMeta } from './saves';
+import type { SwitchAction } from './switch-panel';
+import type { ScanMode } from './switchScanner';
+
+const PAGE_SIZE = 4;
+const CARRY_KEY = 'browsercol-switch-mode';
+
+type Session = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+const session = (): Session | null => {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null; // storage blocked: the player turns switch controls on again
+  }
+};
+
+/** Loading a game and going back to the title are new pages: hand the scan mode over to the next one. */
+export function carrySwitchMode(mode: ScanMode, store = session()): void {
+  try {
+    store?.setItem(CARRY_KEY, mode);
+  } catch {
+    // As with no storage at all.
+  }
+}
+
+/** The scan mode the last page handed over, once; null when switch controls were off. */
+export function takeSwitchMode(store = session()): ScanMode | null {
+  try {
+    const mode = store?.getItem(CARRY_KEY);
+    store?.removeItem(CARRY_KEY);
+    return mode === 'auto' || mode === 'manual' ? mode : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What tells a save apart when read aloud: its own name, if it has one, then its nation and turn. */
+export function saveLabel(meta: SaveMeta): string {
+  const game = defaultSaveName(meta);
+  return meta.name === game ? game : `${meta.name} · ${game}`;
+}
+
+export function loadActions(
+  saves: readonly SaveMeta[],
+  offset: number,
+  open: (id: number) => void,
+  setOffset: (offset: number) => void,
+  back: () => void,
+): SwitchAction[] {
+  const action = (id: string, label: string, run: () => void): SwitchAction => ({ id, label, enabled: true, run });
+  return [
+    action('back', 'Back', back),
+    // Numbered, as two saves of the same turn read alike.
+    ...saves
+      .slice(offset, offset + PAGE_SIZE)
+      .map((m, i) => action(`save-${m.id}`, `${offset + i + 1}. ${saveLabel(m)}`, () => open(m.id))),
+    ...(offset > 0 ? [action('newer', 'Newer games', () => setOffset(Math.max(0, offset - PAGE_SIZE)))] : []),
+    ...(offset + PAGE_SIZE < saves.length ? [action('older', 'Older games', () => setOffset(offset + PAGE_SIZE))] : []),
+  ];
+}
+
+/** The Game menu during play, and how the save asked for from it went. */
+export type GamePage = { status: 'ready' | 'saving' | 'saved' | 'failed' };
+
+export function gamePrompt(page: GamePage): string {
+  switch (page.status) {
+    case 'ready':
+      return 'Save your game, or save it and go back to the title.';
+    case 'saving':
+      return 'Saving your game.';
+    case 'saved':
+      return 'Your game is saved.';
+    case 'failed':
+      return 'Your game could not be saved.';
+  }
+}
+
+export function gameActions(
+  page: GamePage,
+  ready: boolean,
+  run: { save: () => void; saveAndExit: () => void; leave: () => void; back: () => void },
+): SwitchAction[] {
+  return [
+    { id: 'game-back', label: 'Back', enabled: true, run: run.back },
+    {
+      id: 'game-save',
+      label: page.status === 'saved' ? 'Saved. Save again' : 'Save now',
+      enabled: ready,
+      run: run.save,
+    },
+    { id: 'game-exit', label: 'Save and return to title', enabled: ready, run: run.saveAndExit },
+    // Only once a save has failed: a full browser must not trap the player in the game.
+    ...(page.status === 'failed'
+      ? [{ id: 'game-leave', label: 'Return to title without saving', enabled: true, run: run.leave }]
+      : []),
+  ];
+}

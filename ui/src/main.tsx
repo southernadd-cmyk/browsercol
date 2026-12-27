@@ -157,6 +157,7 @@ import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
 import { canAnswer, colonyContext } from './switch-colony';
+import { carrySwitchMode, gameActions, gamePrompt, takeSwitchMode, type GamePage } from './switch-saves';
 import { tradeMenu } from './switch-trade';
 import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
@@ -622,6 +623,7 @@ let windowWasOpen = false;
 const leaveAsk = leaveGuard(window);
 /** Reload the page with another query on purpose: the leave-page question is not asked (it is for Ctrl+W and F5). */
 function leavePage(search: string) {
+  if (switchMode && !hubParent()) carrySwitchMode(standaloneScanMode);
   leaveAsk.leaving();
   location.search = search;
 }
@@ -880,8 +882,21 @@ addEventListener(
 );
 /** Whether the client Engine has loaded, so the menus' game commands work. */
 let menuReady = false;
-let switchMode = hubParent() !== null;
-let standaloneScanMode: SwitchAccess['mode'] = 'auto';
+const carriedSwitchMode = takeSwitchMode();
+let switchMode = hubParent() !== null || carriedSwitchMode !== null;
+let standaloneScanMode: SwitchAccess['mode'] = carriedSwitchMode ?? 'auto';
+/** The switch panel's Game menu, if open. */
+let gamePage: GamePage | null = null;
+function setGamePage(next: GamePage | null) {
+  gamePage = next;
+  renderSide();
+}
+/** Save to the browser's store under the nation and turn: the file picker and the name field need a pointer or keys. */
+function switchSave(exit: boolean) {
+  exitAfterSave = exit;
+  gamePage = { status: 'saving' };
+  saveGame('');
+}
 let mapBrowse: MapBrowse | null = null;
 type UnitPage =
   | OrdersPage
@@ -910,6 +925,7 @@ function disableSwitchMode() {
   tradeChoices.reset();
   switchMode = false;
   switchFounding = false;
+  gamePage = null;
   if (mapBrowse) setMapBrowse(null);
   else setUnitPage(null);
 }
@@ -1401,6 +1417,20 @@ function switchContext(): SwitchContext {
       });
     return { key: JSON.stringify([...key, mapBrowse, view.zoom]), blocked, busy: switchBusy, actions };
   }
+  if (gamePage) {
+    const actions = gameActions(gamePage, ourTurn, {
+      save: () => switchSave(false),
+      saveAndExit: () => switchSave(true),
+      leave: returnToMain,
+      back: () => setGamePage(null),
+    });
+    return {
+      key: JSON.stringify([...key, gamePage]),
+      blocked,
+      busy: switchBusy || gamePage.status === 'saving',
+      actions,
+    };
+  }
   return {
     key: JSON.stringify(key),
     blocked,
@@ -1449,6 +1479,7 @@ function switchContext(): SwitchContext {
         enabled: ourTurn && isIdle(noUnitHeard, lastTurn),
         run: () => switchOrder(() => runCommand({ k: 'endTurn' })),
       },
+      { id: 'game', label: 'Game menu', enabled: ourTurn, run: () => setGamePage({ status: 'ready' }) },
     ],
   };
 }
@@ -1696,6 +1727,11 @@ function renderSide() {
                         : unitPage.kind === 'tile'
                           ? 'Choose a unit or plan a route.'
                           : 'Choose movement direction.'}
+                  </div>
+                )}
+                {gamePage && (
+                  <div data-switch-game-page={gamePage.status} aria-live="polite">
+                    {gamePrompt(gamePage)}
                   </div>
                 )}
                 {mapBrowse && lastMap && (
@@ -2402,6 +2438,8 @@ async function chooseGame(
  * on a new game.
  */
 async function confirmLoad(id: number): Promise<void> {
+  // The window has one choice, single player: a switch player has already made it.
+  if (switchMode) return;
   if (!showsLoadingSave(pageOption(prefs, 'model.option.showSavegameSettings'))) return;
   const save = await store
     .list()
@@ -2634,10 +2672,12 @@ async function run() {
             return void shifted.catch(console.warn).finally(listSaves);
           }
           side.saveNote = `Saved: ${meta.name}`;
+          if (gamePage) gamePage = { status: 'saved' };
           return listSaves();
         }
         case 'saveFailed':
           exitAfterSave = false; // a game that did not save is not left
+          if (gamePage?.status === 'saving') gamePage = { status: 'failed' };
           saveFile = null;
           side.saveNote = `Save failed: ${detail}`;
           // On the banner, once until a save works again: autosaves fail too, and would raise it each time.

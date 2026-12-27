@@ -387,6 +387,43 @@ async function run(page: Page, url: string, shot: () => Promise<unknown>, browse
   const next = await endTurn();
   if (next.turn === played.turn) throw new Error('the loaded game did not go on');
 
+  // 6b. The same by switch: save from the Game menu, go back to the title and continue. Each is a new page, which
+  // must keep the switch controls and their mode, and must not stop at the Loading Save game window.
+  setStep('6b. save, leave and continue with two switches');
+  await noDialog();
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Switch controls' }).focus();
+  await page.keyboard.press('Enter');
+  const scanner = page.getByRole('region', { name: 'Switch controls' });
+  const manual = () =>
+    page.waitForSelector('[data-switch-mode=manual]', { timeout: 60000, label: 'two-switch controls are on' });
+  await scanner.getByRole('button', { name: 'Use two switches' }).click();
+  await manual();
+  const scanTo = async (id: string) => {
+    const target = scanner.locator(`[data-switch-action="${id}"]:not([disabled])`);
+    await target.waitFor({ timeout: 60000 });
+    const count = await scanner.getByRole('button').count();
+    for (let i = 0; i <= count; i++) {
+      await page.keyboard.press('Space');
+      if ((await target.getAttribute('data-scan-highlight')) === 'true') return page.keyboard.press('Enter');
+    }
+    throw new Error(`switch scan missed ${id}`);
+  };
+  await scanTo('game');
+  await scanTo('game-save');
+  await page.waitForSelector('[data-switch-game-page=saved]', { timeout: 60000, label: 'the switch menu says saved' });
+  await scanTo('game-exit');
+  await page.waitForSelector('[data-testid=title]', { timeout: 60000, label: 'the title after saving by switch' });
+  await manual();
+  const offered = await scanner.locator('[data-switch-action=continue]').textContent();
+  if (!offered?.includes(`turn ${next.turn} `)) throw new Error(`Continue offers ${offered}, not turn ${next.turn}`);
+  await Promise.all([page.waitForURL(/[?&]load=\d+/), scanTo('continue')]);
+  await finished();
+  await manual();
+  if ((await view()).turn !== next.turn) throw new Error(`Continue came back at turn ${(await view()).turn}`);
+  await scanner.getByRole('button', { name: 'Switch controls off' }).click();
+  await scanner.waitFor({ state: 'detached' });
+
   // 7. A save whose deflate data ends where TeaVM's ZipFile failed with
   // EOFException in every browser (#31) must load.
   setStep('7. import and load the fixture save');

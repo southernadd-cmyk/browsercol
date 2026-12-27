@@ -113,6 +113,8 @@ class MissingGoodsReportTest {
         colony.setCurrentlyBuilding(build);
         final GoodsType hammersType = spec.getGoodsType("model.goods.hammers");
         final GoodsType tools = spec.getGoodsType("model.goods.tools");
+        // Keep the lone colonist alive through the turn even on an Arctic tile.
+        colony.getGoodsContainer().setAmount(spec.getGoodsType("model.goods.food"), 200);
         colony.getGoodsContainer().setAmount(hammersType, hammers);
         colony.getGoodsContainer().setAmount(tools, 0);
         colony.invalidateCache();

@@ -34,6 +34,8 @@ function setup() {
       work: (id, place) => calls.push([id, place]),
       changeWork: (id, goods) => calls.push(['goods', id, goods]),
       setQueue: (id, types) => calls.push(['queue', id, ...types]),
+      board: (unit, ship) => calls.push(['board', unit, ship]),
+      leaveShip: (unit) => calls.push(['leave', unit]),
       load: (ship, type, ask) => calls.push(['load', ship, type, ask]),
       unload: (ship, type, stack, ask) => calls.push(['unload', ship, type, stack, ask]),
       putOutside: (id) => calls.push([id]),
@@ -241,10 +243,10 @@ describe('production scanning', () => {
 
 describe('colony cargo scanning', () => {
   const tools = goods('tools', 37);
-  const carrier = (id: string, goods = [tools]) => ({
+  const carrier = (id: string, goods = [tools], units = [person('passenger')]) => ({
     ...person(id),
     name: 'Caravel',
-    cargo: { title: 'Cargo', units: [person('passenger')], goods },
+    cargo: { title: 'Cargo', units, goods },
   });
 
   it('reviews the actual ship and requests an amount once in either scan mode', () => {
@@ -287,9 +289,10 @@ describe('colony cargo scanning', () => {
   it('returns to the same page of goods and ships and disables empty directions', () => {
     const { c, queue, ids, pick, calls } = setup();
     const stacks = Array.from({ length: 5 }, (_, i) => ({ ...tools, amount: i + 1 }));
-    const units = Array.from({ length: 5 }, (_, i) => carrier('ship' + i, i === 4 ? stacks : []));
+    const units = Array.from({ length: 5 }, (_, i) => carrier('ship' + i, i === 4 ? stacks : [], []));
     const warehouse = { ...c.warehouse, goods: [] };
-    queue.replace('colony', { ...c, warehouse, inPort: { ...c.inPort, units } });
+    const outside = { ...c.outside, units: [] };
+    queue.replace('colony', { ...c, outside, warehouse, inPort: { ...c.inPort, units } });
     for (const id of ['cargo', 'pick-ship0']) pick(id).run();
     expect(ids()).toEqual(['back']);
     for (const id of ['back', 'more', 'pick-ship4']) pick(id).run();
@@ -301,6 +304,61 @@ describe('colony cargo scanning', () => {
     expect(ids()).toEqual(['back', 'pick-ship4', 'more']);
     pick('back').run();
     expect(ids().includes('cargo')).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it('boards the selected ship and brings only its own passenger ashore in both modes', () => {
+    for (const mode of ['auto', 'manual'] as const) {
+      const { c, queue, use, calls, ids, pick, read } = setup();
+      const units = [carrier('first'), carrier('second', [], [person('aboard')])];
+      const inPort = { ...c.inPort, units, selected: 'first' };
+      queue.replace('colony', { ...c, inPort });
+      for (const id of ['cargo', 'pick-second', 'board']) use(mode, id);
+      expect(ids()).toEqual(['back', 'pick-four']);
+      use(mode, 'pick-four');
+      expect(read().prompt?.includes('2. Caravel')).toBe(true);
+      expect(calls).toEqual([]);
+      const once = pick('confirm');
+      use(mode, 'confirm');
+      once.run();
+      expect(calls).toEqual([['board', 'four', 'second']]);
+      for (const id of ['cargo', 'pick-second', 'leave']) use(mode, id);
+      expect(ids()).toEqual(['back', 'pick-aboard']);
+      use(mode, 'pick-aboard');
+      use(mode, 'confirm');
+      expect(calls).toEqual([
+        ['board', 'four', 'second'],
+        ['leave', 'aboard'],
+      ]);
+    }
+  });
+
+  it('numbers identical names, keeps the page on Back and ignores cancelled or stale reviews', () => {
+    const { c, queue, pick, ids, calls, end } = setup();
+    const people = Array.from({ length: 5 }, (_, i) => person('unit' + i));
+    const inPort = { ...c.inPort, units: [carrier('ship', [], people)] };
+    const outside = { ...c.outside, units: [] };
+    const warehouse = { ...c.warehouse, goods: [] };
+    const colony = { ...c, inPort, outside, warehouse };
+    queue.replace('colony', colony);
+    const review = () => {
+      for (const id of ['cargo', 'pick-ship']) pick(id).run();
+      expect(ids()).toEqual(['back', 'leave']);
+      for (const id of ['leave', 'more', 'pick-unit4']) pick(id).run();
+      return pick('confirm');
+    };
+    const cancelled = review();
+    pick('back').run();
+    cancelled.run();
+    expect(ids()).toEqual(['back', 'pick-unit4', 'more']);
+    expect(pick('pick-unit4').label).toBe('5. ' + people[4].name);
+    pick('pick-unit4').run();
+    const stale = pick('confirm');
+    queue.replace('colony', colony, () => true, true);
+    stale.run();
+    const waiting = review();
+    end();
+    waiting.run();
     expect(calls).toEqual([]);
   });
 

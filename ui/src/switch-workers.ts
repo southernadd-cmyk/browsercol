@@ -7,11 +7,17 @@ type Colony = Extract<Dialog, { kind: 'colony' }>;
 type Place = { id: string; label: string };
 type Worker = Place & { outside: boolean; goods: Place[]; current?: string };
 type Plan = 'overview' | 'queue' | 'buildings' | 'units';
+type Cargo = {
+  ship?: number;
+  side?: 'load' | 'unload' | 'board' | 'leave';
+  stack?: number;
+  passenger?: Place;
+};
 type Page = {
   unit?: Worker;
   group?: 'tiles' | 'buildings' | 'goods';
   plan?: Plan;
-  cargo?: { ship?: number; side?: 'load' | 'unload'; stack?: number };
+  cargo?: Cargo;
   row?: number;
   edit?: { question: string; ids: string[] };
   offset: number;
@@ -59,7 +65,10 @@ function roster(c: ColonyView) {
 export function workerMenu(
   current: () => Dialog | null,
   ourTurn: () => boolean,
-  moves: Pick<ColonyMoves, 'work' | 'putOutside' | 'changeWork' | 'setQueue' | 'load' | 'unload'>,
+  moves: Pick<
+    ColonyMoves,
+    'work' | 'putOutside' | 'changeWork' | 'setQueue' | 'load' | 'unload' | 'board' | 'leaveShip'
+  >,
   draw: () => void,
 ) {
   let page: Page | null = null;
@@ -88,7 +97,9 @@ export function workerMenu(
       const open = button('open', 'Workers', () => go(start), people.length > 0);
       const production = button('production', 'Production', () => go({ ...start, plan: 'overview' }));
       const actions = [...root.actions, open, production];
-      if (c.inPort.units.length) actions.push(button('cargo', 'Ship cargo', () => go({ ...start, cargo: {} })));
+      if (c.inPort.units.length) {
+        actions.push(button('cargo', 'Cargo and passengers', () => go({ ...start, cargo: {} })));
+      }
       return { ...root, actions };
     }
     const { unit, group, destination, offset, plan, row, edit } = here;
@@ -109,7 +120,7 @@ export function workerMenu(
       return panel(prompt, [back(parent), ...actions]);
     };
     if (here.cargo) {
-      const { ship, side, stack } = here.cargo;
+      const { ship, side, stack, passenger } = here.cargo;
       const ships = c.inPort.units;
       if (ship === undefined) {
         const entries = ships.map((u, i) => ({ id: u.id, label: i + 1 + '. ' + u.name }));
@@ -128,10 +139,33 @@ export function workerMenu(
         const title = carrier.cargo.title;
         const load = () => go({ ...start, cargo: { ship, side: 'load' } });
         const unload = () => go({ ...start, cargo: { ship, side: 'unload' } });
+        const board = () => go({ ...start, cargo: { ship, side: 'board' } });
+        const leave = () => go({ ...start, cargo: { ship, side: 'leave' } });
         return panel(name + ' · ' + title, [
           back(port),
           button('load', 'Load goods', load, stock.length > 0),
           button('unload', 'Unload goods', unload, aboard.length > 0),
+          button('board', 'Board ship', board, c.outside.units.length > 0),
+          button('leave', 'Go ashore', leave, carrier.cargo.units.length > 0),
+        ]);
+      }
+      if (side === 'board' || side === 'leave') {
+        const boarding = side === 'board';
+        const units = boarding ? c.outside.units : carrier.cargo.units;
+        const route = boarding ? c.outside.title + ' → ' + name : name + ' → ' + c.outside.title;
+        if (!passenger) {
+          const rows = units.map((u, i) => ({ id: u.id, label: i + 1 + '. ' + u.name }));
+          return list(route, rows, hold, (person) => go({ ...here, cargo: { ship, side, passenger: person } }));
+        }
+        const confirm = () => {
+          reset();
+          draw();
+          if (boarding) moves.board(passenger.id, carrier.id);
+          else moves.leaveShip(passenger.id);
+        };
+        return panel(passenger.label + ' · ' + route + '?', [
+          back({ offset, cargo: { ship, side } }),
+          button('confirm', boarding ? 'Confirm boarding' : 'Confirm going ashore', confirm),
         ]);
       }
       // The same goods can occupy several holds. A zero stack would unload the whole type.

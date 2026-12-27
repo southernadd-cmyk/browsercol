@@ -1171,10 +1171,23 @@ async function play(page: Page, url: string) {
       .evaluateAll((es) => es.find((e) => Number(e.querySelector('.amount')?.textContent) > 0)?.dataset.goods ?? null);
     if (!goods) throw new Error('the colony has no goods in its warehouse to load');
 
-    // Exercise the live Shift-load question but leave the original drag tests their full stock.
+    // The scanner can reach the cargo menu after the panel opens.
     await scanner.locator('[data-switch-action="worker-cargo"]').waitFor({ label: 'switch cargo' });
+    // Review boarding, then back out. The drag below must still find the same passenger outside.
     await scanTo('worker-cargo');
     await scanTo('worker-pick-' + shipId);
+    await scanTo('worker-board');
+    await scanTo('worker-pick-' + passenger);
+    await scanner.locator('[data-switch-action="worker-confirm"]').waitFor({ label: 'review boarding' });
+    for (let i = 0; i < 4; i++) await scanTo('worker-back');
+    await scanner.locator('[data-switch-action="worker-cargo"]').waitFor({ label: 'back from boarding' });
+    if (!(await outside.locator(`[data-unit="${passenger}"]`).count())) {
+      throw new Error('backing out of boarding moved the passenger');
+    }
+
+    await scanTo('worker-cargo');
+    await scanTo('worker-pick-' + shipId);
+    // Exercise the live Shift-load question but leave the original drag tests their full stock.
     await scanTo('worker-load');
     await scanTo('worker-pick-0');
     await scanTo('worker-amount');

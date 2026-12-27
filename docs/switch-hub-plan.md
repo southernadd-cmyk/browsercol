@@ -67,10 +67,18 @@ This slice covers the Europe market, not cargo handling at colonies, boarding, s
 No Hub registration or physical-device sign-off.
 
 ## BC10b — Colony cargo
-At a colony you control, choose Ship cargo, then a ship in port. Load goods lists positive warehouse stock.
+At a colony you control, choose Cargo and passengers, then a ship in port. Load goods lists positive warehouse stock.
 Unload goods lists individual cargo stacks, not passengers. Numbered rows distinguish ships with the same name
 and repeated goods. More cycles through four entries at a time. Back returns to the previous page.
 Review the direction, ship and available stock. Choose amount uses the normal Shift-drag command and the
 game's quantity limits. Cancel sends no quantity. A panel refresh or change of turn clears the selection.
 This does not add boarding, ship-to-ship transfers, sailing, trade routes or Hub registration.
 Physical switches still need testing.
+
+## BC10c — Colony passengers
+Choose Cargo and passengers, then a ship in port. Board ship lists people outside the colony.
+Go ashore lists passengers on that ship. Numbered rows distinguish repeated names. More cycles
+through four choices at a time. Check the passenger, ship and direction, then confirm or choose Back.
+Back returns to the same list page without moving anyone. A refreshed panel cancels the review.
+The engine checks whether boarding is possible. To board a working colonist, move them outside first.
+This does not add direct ship-to-ship transfers, sailing, Hub registration or device sign-off.

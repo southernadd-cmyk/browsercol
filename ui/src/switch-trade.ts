@@ -9,7 +9,8 @@ type Page = {
   offset: number;
   prices?: boolean;
   ship?: number;
-  side?: 'buy' | 'sell';
+  side?: 'buy' | 'sell' | 'board' | 'leave';
+  passenger?: number;
   quote?: Quote;
   quantity?: number;
 };
@@ -39,7 +40,7 @@ function offers(e: Europe['event'], ship: number, side: 'buy' | 'sell'): Quote[]
 export function tradeMenu(
   current: () => Dialog | null,
   ourTurn: () => boolean,
-  moves: Pick<EuropeButtons, 'buy' | 'sell'>,
+  moves: Pick<EuropeButtons, 'buy' | 'sell' | 'board' | 'leave'>,
   draw: () => void,
 ) {
   let page: Page | null = null;
@@ -103,7 +104,7 @@ export function tradeMenu(
       return panel(e.title + ' · Ships in port: ' + count, [
         close,
         button('prices', 'Market prices', () => go({ ...home, prices: true }), e.market.length > 0),
-        button('ships', 'Trade by ship', () => go(home), count > 0),
+        button('ships', 'Ships in port', () => go(home), count > 0),
       ]);
     }
     const { ship, side, quote } = here;
@@ -124,12 +125,42 @@ export function tradeMenu(
     const carrier = e.inPort[ship];
     const name = ship + 1 + '. ' + carrier.name;
     const port = { offset: Math.floor(ship / size) * size };
+    const passengers = (carrier.cargo ?? []).filter((entry) => entry.kind === 'unit');
     if (!side) {
+      const board = () => go({ ...home, ship, side: 'board' });
+      const leave = () => go({ ...home, ship, side: 'leave' });
       return panel(name, [
         back(port),
         button('buy', 'Buy goods', () => go({ ...home, ship, side: 'buy' }), offers(e, ship, 'buy').length > 0),
         button('sell', 'Sell cargo', () => go({ ...home, ship, side: 'sell' }), offers(e, ship, 'sell').length > 0),
+        button('board', 'Board ship', board, carrier.cargo !== undefined && e.docks.length > 0),
+        button('leave', 'Go ashore', leave, passengers.length > 0),
       ]);
+    }
+    if (side === 'board' || side === 'leave') {
+      const boarding = side === 'board';
+      const units = boarding ? e.docks : passengers;
+      const selected = here.passenger;
+      if (selected === undefined) {
+        const rows = units.slice(offset, offset + size).map((u, i) => {
+          const index = offset + i;
+          return button('unit-' + index, index + 1 + '. ' + u.name, () => go({ ...here, passenger: index }));
+        });
+        const route = boarding ? e.headings.docks + ' → ' + name : name + ' → ' + e.headings.docks;
+        return panel(route, [back({ ...home, ship }), ...rows, ...more(units.length)]);
+      }
+      const unit = units[selected];
+      const person = selected + 1 + '. ' + unit.name;
+      // Speak the whole move on the scan stop, not just in the visible prompt.
+      const action = boarding ? 'Board ' + person + ' on ' + name : 'Take ' + person + ' off ' + name;
+      const confirm = () => {
+        if (!ourTurn()) return;
+        reset();
+        draw();
+        if (boarding) moves.board(unit.id, carrier.id);
+        else moves.leave(unit.id);
+      };
+      return panel(action + '?', [back({ ship, side, offset }), button('confirm', action, confirm)]);
     }
     const verb = side === 'buy' ? 'Buy' : 'Sell';
     if (quote) {

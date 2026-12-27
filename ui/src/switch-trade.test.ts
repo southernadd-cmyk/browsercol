@@ -15,6 +15,8 @@ function setup(event = europe) {
     {
       buy: (goods, ship, ask) => calls.push(['buy', goods, ship, ask]),
       sell: (goods, ship, ask, stack) => calls.push(['sell', goods, ship, ask, stack]),
+      board: (unit, ship) => calls.push(['board', unit, ship]),
+      leave: (unit) => calls.push(['leave', unit]),
     },
     () => undefined,
   );
@@ -154,6 +156,102 @@ describe('Europe market with switches', () => {
     expect(ids()).toEqual(['cancel']);
     use('auto', 'cancel');
     expect(await next).toBeNull();
+  });
+
+  it('reviews the dock passenger and the chosen ship before boarding in both scan modes', () => {
+    const docks = Array.from({ length: 5 }, (_, i) => ({ ...europe.docks[0], id: 'dock:' + i }));
+    const fleet = Array.from({ length: 5 }, (_, i) => ({ ...europe.inPort[0], id: 'ship:' + i, cargo: [] }));
+    for (const mode of ['auto', 'manual'] as const) {
+      const { use, pick, calls, ids } = setup({ ...europe, docks, inPort: fleet });
+      for (const id of ['ships', 'more', 'ship-4', 'board', 'more', 'unit-4']) use(mode, id);
+      const old = pick('confirm');
+      expect(old.label.includes('5. ' + docks[4].name)).toBe(true);
+      expect(old.label.includes('5. ' + fleet[4].name)).toBe(true);
+      use(mode, 'back');
+      old.run();
+      expect(ids()).toEqual(['back', 'unit-4', 'more']);
+      use(mode, 'unit-4');
+      expect(calls).toEqual([]);
+      const once = pick('confirm');
+      use(mode, 'confirm');
+      once.run();
+      expect(calls).toEqual([['board', docks[4].id, fleet[4].id]]);
+      expect(ids()).toEqual(['close', 'prices', 'ships']);
+    }
+  });
+
+  it('takes only passengers off the chosen ship and never offers a stack or a unit from another ship', () => {
+    const ship = europe.inPort[0];
+    const cargo = ship.cargo ?? [];
+    const unit = cargo.find((entry) => entry.kind === 'unit');
+    if (!unit) throw new Error('No passenger in fixture');
+    const other = { ...unit, id: 'other' };
+    const first = { ...ship, cargo: [{ ...unit, id: 'on-first' }] };
+    const second = { ...ship, id: 'second', cargo: [cargo[0], unit, cargo[1], other] };
+    for (const mode of ['auto', 'manual'] as const) {
+      const { ids, use, calls, pick } = setup({ ...europe, docks: [], inPort: [first, second] });
+      for (const id of ['ships', 'ship-1']) use(mode, id);
+      expect(ids().includes('board')).toBe(false);
+      use(mode, 'leave');
+      expect(ids()).toEqual(['back', 'unit-0', 'unit-1']);
+      use(mode, 'unit-1');
+      expect(pick('confirm').label.includes('2. ' + other.name)).toBe(true);
+      expect(calls).toEqual([]);
+      use(mode, 'confirm');
+      expect(calls).toEqual([['leave', other.id]]);
+    }
+  });
+
+  it('offers a return trip only after the engine reports the new position', () => {
+    const person = europe.docks[0];
+    const empty = { ...europe.inPort[0], cargo: [] };
+    const event = { ...europe, docks: [person], inPort: [empty] };
+    const { queue, pick, calls, ids } = setup(event);
+    const open = () => {
+      pick('ships').run();
+      pick('ship-0').run();
+    };
+    open();
+    expect(ids().includes('leave')).toBe(false);
+    for (const id of ['board', 'unit-0', 'confirm']) pick(id).run();
+    open();
+    expect(ids().includes('leave')).toBe(false);
+    const cargo = [{ ...person, kind: 'unit' as const, amount: 1 }];
+    showEurope(queue, { ...event, docks: [], inPort: [{ ...empty, cargo }] });
+    open();
+    expect(ids().includes('board')).toBe(false);
+    for (const id of ['leave', 'unit-0', 'confirm']) pick(id).run();
+    expect(calls).toEqual([
+      ['board', person.id, empty.id],
+      ['leave', person.id],
+    ]);
+  });
+
+  it('skips empty passenger lists and rejects confirmations after refresh, a covering dialog or turn loss', () => {
+    const { queue, pick, ids, calls, end } = setup();
+    for (const id of ['ships', 'ship-1']) pick(id).run();
+    expect(ids().includes('board')).toBe(false);
+    expect(ids().includes('leave')).toBe(false);
+    pick('back').run();
+    pick('back').run();
+    const review = (direction: string) => {
+      for (const id of ['ships', 'ship-0', direction, 'unit-0']) pick(id).run();
+      return pick('confirm');
+    };
+    const stale = review('leave');
+    const before = queue.current()?.id;
+    showEurope(queue, { ...europe, inPort: [{ ...europe.inPort[0], cargo: [] }] });
+    expect(queue.current()?.id).toBe(before);
+    stale.run();
+    const covered = review('board');
+    queue.show('europe', europe);
+    covered.run();
+    pick('close').run();
+    const late = review('board');
+    end();
+    late.run();
+    expect(ids()).toEqual(['close']);
+    expect(calls).toEqual([]);
   });
 
   it('keeps Back on later pages and never trades from an old quantity review', async () => {

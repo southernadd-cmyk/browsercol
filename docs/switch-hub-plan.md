@@ -58,7 +58,7 @@ Workers lists colonists on tiles, in buildings and outside. Choose a worker, the
 Production shows net changes per turn, four goods at a time. Build queue lists the current project first. Select a row to move it earlier or later, or remove it. Add building and Add unit offer only options the game allows, and append to the queue. Workers → Change goods shows alternative outputs for the selected worker with estimated amounts. Back comes before confirmation; refreshing the colony cancels the review. These controls use the same game commands as the colony panel. Buying construction, cargo, physical switch testing and Hub registration are out of scope.
 
 ## BC10a — Europe market
-From the map, choose Europe and trade. Market prices works without a ship. Trade by ship lists only ships in port.
+From the map, choose Europe and trade. Market prices works without a ship. Ships in port lists only docked ships.
 Choose Buy goods or Sell cargo, check the ship, goods and unit price, then Choose amount. Sale prices are before tax.
 The engine handles limits and supplies the quantity question. Scan the suggested amounts, one or the maximum;
 Back returns to the list and Cancel sends no quantity. Confirm is a separate choice. Four entries appear at a time.
@@ -82,3 +82,12 @@ through four choices at a time. Check the passenger, ship and direction, then co
 Back returns to the same list page without moving anyone. A refreshed panel cancels the review.
 The engine checks whether boarding is possible. To board a working colonist, move them outside first.
 This does not add direct ship-to-ship transfers, sailing, Hub registration or device sign-off.
+
+## BC10d — Europe passengers
+Choose Europe and trade → Ships in port, then select a ship. Board ship lists units on the docks.
+Go ashore lists only passengers on the selected ship, never goods or passengers on other ships.
+Four names appear at a time. Numbered rows distinguish repeated names. More cycles through pages.
+The confirmation button names the action, person and ship so the scanner can read the full choice aloud.
+Back returns to the same page without moving anyone. A panel refresh cancels the review.
+The engine checks boarding limits. This does not add sailing, recruitment, transfers between ships,
+Hub registration or physical switch sign-off.

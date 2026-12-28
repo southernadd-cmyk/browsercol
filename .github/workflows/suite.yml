@@ -126,6 +126,9 @@ jobs:
             ./dev.sh node "ui/scripts/$script.ts" ${BROWSER:+--browsers "$BROWSER"} || failed=1
           done
           exit $failed
+      # The container's root made .cache as well.
+      - if: always()
+        run: if [ -d .cache ]; then sudo chown -R "$USER" .cache; fi
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7

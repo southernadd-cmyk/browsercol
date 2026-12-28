@@ -1,0 +1,65 @@
+@layer components {
+  /* Where FreeCol's compass rose goes, which it takes the place of. */
+  #game > .switch-compass {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 200px;
+    pointer-events: none;
+  }
+  #game > .switch-compass[data-switch-large] {
+    width: 260px;
+  }
+  /* On a small screen the unit's panel comes up close under it. */
+  @media (max-width: 900px), (max-height: 650px) {
+    #game > .switch-compass,
+    #game > .switch-compass[data-switch-large] {
+      top: 8px;
+      right: 8px;
+      width: 160px;
+    }
+  }
+  #game:has(> .switch-compass) > #compass {
+    display: none;
+  }
+  .switch-compass .back {
+    fill: var(--switch-bg);
+    fill-opacity: 0.85;
+    stroke: var(--switch-line);
+    stroke-width: 2;
+  }
+  .switch-compass[data-switch-contrast] .back {
+    fill-opacity: 1;
+  }
+  .switch-compass polygon {
+    fill: var(--switch-line);
+  }
+  .switch-compass text {
+    fill: var(--switch-ink);
+    font: 700 17px var(--font);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  /* The direction the scan is on: lit, its letters larger. */
+  body:has([data-switch-action='move-N'][data-scan-highlight='true']) .switch-compass [data-point='N'] polygon,
+  body:has([data-switch-action='move-NE'][data-scan-highlight='true']) .switch-compass [data-point='NE'] polygon,
+  body:has([data-switch-action='move-E'][data-scan-highlight='true']) .switch-compass [data-point='E'] polygon,
+  body:has([data-switch-action='move-SE'][data-scan-highlight='true']) .switch-compass [data-point='SE'] polygon,
+  body:has([data-switch-action='move-S'][data-scan-highlight='true']) .switch-compass [data-point='S'] polygon,
+  body:has([data-switch-action='move-SW'][data-scan-highlight='true']) .switch-compass [data-point='SW'] polygon,
+  body:has([data-switch-action='move-W'][data-scan-highlight='true']) .switch-compass [data-point='W'] polygon,
+  body:has([data-switch-action='move-NW'][data-scan-highlight='true']) .switch-compass [data-point='NW'] polygon {
+    fill: var(--switch-highlight);
+  }
+  body:has([data-switch-action='move-N'][data-scan-highlight='true']) .switch-compass [data-point='N'] text,
+  body:has([data-switch-action='move-NE'][data-scan-highlight='true']) .switch-compass [data-point='NE'] text,
+  body:has([data-switch-action='move-E'][data-scan-highlight='true']) .switch-compass [data-point='E'] text,
+  body:has([data-switch-action='move-SE'][data-scan-highlight='true']) .switch-compass [data-point='SE'] text,
+  body:has([data-switch-action='move-S'][data-scan-highlight='true']) .switch-compass [data-point='S'] text,
+  body:has([data-switch-action='move-SW'][data-scan-highlight='true']) .switch-compass [data-point='SW'] text,
+  body:has([data-switch-action='move-W'][data-scan-highlight='true']) .switch-compass [data-point='W'] text,
+  body:has([data-switch-action='move-NW'][data-scan-highlight='true']) .switch-compass [data-point='NW'] text {
+    fill: var(--switch-highlight);
+    font-size: 24px;
+  }
+}

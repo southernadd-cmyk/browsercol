@@ -321,6 +321,22 @@ describe("the map view's active unit", () => {
     expect(far.centre).toEqual([3 * 128 + 64, 32]);
   });
 
+  it('centres on the active unit after each move when it is to follow, and otherwise leaves a unit in view', () => {
+    const start: ViewEvent = { ...select, at: [8, 20] };
+    const at = (x: number, y: number) => facts({ active: [x, y], activeUnit: unit });
+    const before = play({ k: 'map', map: at(8, 20) }, start);
+    const still = reduce(before, { k: 'map', map: at(9, 20) });
+    expect(still.centre).toEqual(before.centre);
+    const followed = reduce(before, { k: 'map', map: at(9, 20), follow: true });
+    expect(followed.centre).toEqual([before.centre[0] + 128, before.centre[1]]);
+    // The Engine's word of the move, when it comes before the map view.
+    const told = reduce(before, { ...start, at: [9, 20], force: true, follow: true });
+    expect(told.centre).toEqual(followed.centre);
+    // A map view with no move leaves the map where the player put it.
+    const panned = reduce(followed, { k: 'pan', dx: 50, dy: 0 });
+    expect(reduce(panned, { k: 'map', map: at(9, 20), follow: true }).centre).toEqual(panned.centre);
+  });
+
   it('is the active unit, once a map view about it has come', () => {
     expect(activeUnitFacts(active)).toBe(unit);
     expect(activeUnitFacts(play(select))).toBeNull();

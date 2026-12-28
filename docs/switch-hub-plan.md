@@ -172,3 +172,6 @@ in main.tsx), not only the panel, and the game's windows stop above the panel (-
 - The source link and credits name this repository, with BrowserCol and FreeCol credited.
 - switch-game.ts plays a new game in a stand-in hub with one switch and with two: set up, sail, land, found, give the
   founder work, leave with the game saved, come back and go on. europe.ts buys and sells by switch.
+
+The map comes to the active unit after every move, not only when it has left the view. A compass at the map's top right names
+the eight directions, slanted as the map is, and lights the one the scan is on.

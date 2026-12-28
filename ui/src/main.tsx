@@ -164,6 +164,7 @@ import {
 } from './saves';
 import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
+import { SwitchCompass } from './switch-compass';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent, initialSwitchPreferences, subscribeSwitchPreferences } from './switch-preferences';
 import { keepProfile, leaveForHub, playerSettings, profileUnknown, savesDatabase } from './hub-profile';
@@ -772,6 +773,7 @@ applyLook(prefs);
 subscribeSwitchPreferences(access, (next) => {
   access = next;
   applyLook(prefs);
+  if (menuReady) renderSide(); // the compass
 });
 const systemMotion = frameEffects.motion;
 frameEffects.motion = () => !access.reducedMotion && systemMotion();
@@ -1907,6 +1909,7 @@ function renderSide() {
               </SwitchPanel>,
               document.body,
             )}
+          {switchMode && menuReady && createPortal(<SwitchCompass prefs={access} />, gameBox)}
           {createPortal(<TurnBanner notice={banner} />, gameBox)}
           {createPortal(<ReloadNotice names={reloadPending(prefsAtLoad, prefs, freecolOptions)} />, gameBox)}
           {popup && <PopupMenu popup={popup} run={(id) => runMenuEntry(id)} close={() => showPopup(null)} art={art} />}
@@ -2102,7 +2105,7 @@ const gui: GuiHandlers = {
       // Another unit (or none) takes the camera off the one that slides: it waits until that one has slid.
       const jump = pageOption(prefs, 'model.option.jumpToActiveUnit');
       viewChanges.change(
-        () => dispatch({ k: 'activeUnit', ...e, jump }),
+        () => dispatch({ k: 'activeUnit', ...e, jump, follow: switchMode }),
         e.unit !== view.active?.unit,
         e.unit ?? undefined,
       );
@@ -2258,7 +2261,7 @@ function drawMap(m: MapView) {
   for (const a of mapAwards(lastMap, m)) award(a);
   lastMap = m;
   showTabTitle();
-  viewChanges.change(() => dispatch({ k: 'map', map: m }), false);
+  viewChanges.change(() => dispatch({ k: 'map', map: m, follow: switchMode }), false);
   pullColonies();
   drawn = map.draw(m);
   if (switchBusy) {

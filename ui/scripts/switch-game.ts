@@ -106,6 +106,15 @@ async function switchGame(
     });
   const lit = () =>
     asked(undefined, () => document.querySelector<HTMLElement>('[data-scan-highlight=true]')?.dataset.switchAction);
+  /** The compass over the map lights the direction the scan is on, and no other. */
+  const compassPoints = async (dir: string) => {
+    const lights = await game.evaluate(() =>
+      [...document.querySelectorAll('.switch-compass [data-point]')]
+        .filter((p) => getComputedStyle(p.querySelector('text')!).fontSize === '24px')
+        .map((p) => p.getAttribute('data-point')),
+    );
+    if (lights.join() !== dir) throw new Error(`the compass shows ${lights.join() || 'nothing'} for ${dir}`);
+  };
   /** Scan to a choice and select it. False if the panel changed meanwhile, as when the game asks something. */
   const pick = async (id: string): Promise<boolean> => {
     const until = Date.now() + 60000;
@@ -117,6 +126,7 @@ async function switchGame(
       const fresh = !oneSwitch || (before !== undefined && before !== id);
       before = now ?? '';
       if (now === id && fresh) {
+        if (/^move-[NESW]+$/.test(id)) await compassPoints(id.slice(5));
         await press('Enter');
         return true;
       }
@@ -173,6 +183,30 @@ async function switchGame(
       await page.waitForTimeout(200);
     }
   };
+  /** The map has come to the active unit: it is in the middle, or as near as the map's edge lets it be. */
+  const followed = async () => {
+    const look = () =>
+      game.evaluate(() => {
+        const v = window.fcView!();
+        if (!v.active?.tile || !v.cursorOnScreen) return null;
+        const size = [window.__map.w * 128 + 64, (window.__map.h + 1) * 32];
+        const wrong = [0, 1].some((i) => {
+          const half = v.viewport[i]! / 2;
+          const edge = v.centre[i]! <= half / v.zoom + 1 || v.centre[i]! >= size[i]! - half / v.zoom - 1;
+          return !edge && Math.abs(v.cursorOnScreen![i]! - half) > 1;
+        });
+        return wrong ? JSON.stringify([v.active.tile, v.cursorOnScreen, v.viewport]) : null;
+      });
+    // The view may wait for the unit to finish its slide.
+    let off = await look();
+    for (let i = 0; off && i < 30; i++) {
+      await page.waitForTimeout(100);
+      off = await look();
+    }
+    if (off) throw new Error(`the map did not follow the unit: ${off}`);
+    follows++;
+  };
+  let follows = 0;
   /** One step the way wanted: Keep going when that is the way, else Move and the direction. */
   let last = '';
   const step = async (dir: string) => {
@@ -184,6 +218,7 @@ async function switchGame(
     }
     last = dir;
     await settle();
+    await followed();
   };
 
   cut = 'server';
@@ -262,7 +297,7 @@ async function switchGame(
 
   const awards = await page.evaluate(() => (window as unknown as Hub).awards);
   if (awards.join() !== 'first-landing,first-colony') throw new Error(`the hub was told of ${awards.join()}`);
-  return `landed after ${turns} turns, founded at ${label(land)}, came back and played on, ${presses} presses`;
+  return `landed after ${turns} turns, founded at ${label(land)}, came back and played on, the map followed ${follows} moves, ${presses} presses`;
 }
 
 const server = await serveDist();

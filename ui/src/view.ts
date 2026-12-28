@@ -51,11 +51,14 @@ export interface ViewState {
 
 export type ViewEvent =
   // jump: FreeCol's jump to active unit option; off, the view moves only for a unit out of it.
-  | ({ k: 'activeUnit'; jump?: boolean } & GuiEvents['activeUnit'])
+  // follow: as for the map, below.
+  | ({ k: 'activeUnit'; jump?: boolean; follow?: boolean } & GuiEvents['activeUnit'])
   // always: FreeCol's always center option, a selected tile centred even when in view.
   | ({ k: 'selectedTile'; always?: boolean } & GuiEvents['selectedTile'])
   | ({ k: 'focus' } & GuiEvents['focus'])
-  | { k: 'map'; map: MapFacts }
+  // follow: the active unit is centred after each move, not only once it is out of view. A switch player has no quick
+  // way to move the map.
+  | { k: 'map'; map: MapFacts; follow?: boolean }
   | { k: 'resize'; width: number; height: number }
   /** The player dragged the map, or scrolled at its edge, by screen pixels. */
   | { k: 'pan'; dx: number; dy: number }
@@ -195,7 +198,11 @@ function apply(v: ViewState, e: ViewEvent): ViewState {
       if (!e.unit) return { ...v, active: null, mode: 'units', selected: null, preview: null };
       const active = { ...v, active: { unit: e.unit, tile: e.at }, mode: 'units' as const, preview: null };
       if (!e.at) return active;
-      if (e.force) return onScreen(v, e.at) ? active : { ...active, centre: tileCentre(e.at) };
+      if (e.force) {
+        // The word of a move can come before the map view that shows it.
+        const moved = e.unit === v.active?.unit && !sameTile(e.at, v.active.tile);
+        return onScreen(v, e.at) && !(e.follow && moved) ? active : { ...active, centre: tileCentre(e.at) };
+      }
       if (e.jump === false)
         return { ...active, selected: e.at, ...(onScreen(v, e.at) ? {} : { centre: tileCentre(e.at) }) };
       return { ...active, selected: e.at, centre: tileCentre(e.at) };
@@ -209,12 +216,12 @@ function apply(v: ViewState, e: ViewEvent): ViewState {
       return e.at ? { ...v, centre: tileCentre(e.at) } : v;
     case 'map': {
       // The camera follows the active unit: when its map view puts it on a new tile, it moves there,
-      // and the view moves with it once it is out of view.
+      // and the view moves with it once it is out of view, or at every move when it is to follow.
       const at = e.map.active;
       const moved = at && v.active && e.map.activeUnit?.id === v.active.unit && !sameTile(at, v.active.tile);
       if (!moved) return { ...v, map: e.map };
       const next = { ...v, map: e.map, active: { ...v.active!, tile: at } };
-      return onScreen(v, at) ? next : { ...next, centre: tileCentre(at) };
+      return onScreen(v, at) && !e.follow ? next : { ...next, centre: tileCentre(at) };
     }
     case 'resize':
       return { ...v, viewport: [e.width, e.height] };

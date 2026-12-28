@@ -65,16 +65,16 @@
     font: inherit;
     font-weight: bold;
   }
-  .switch-panel[data-switch-colour='cyan'] {
+  :is(.switch-panel, .switch-compass)[data-switch-colour='cyan'] {
     --switch-highlight: var(--switch-cyan);
   }
-  .switch-panel[data-switch-colour='white'] {
+  :is(.switch-panel, .switch-compass)[data-switch-colour='white'] {
     --switch-highlight: var(--switch-white);
   }
-  .switch-panel[data-switch-colour='pink'] {
+  :is(.switch-panel, .switch-compass)[data-switch-colour='pink'] {
     --switch-highlight: var(--switch-pink);
   }
-  .switch-panel[data-switch-contrast='true'] {
+  :is(.switch-panel, .switch-compass)[data-switch-contrast='true'] {
     --switch-bg: var(--switch-black);
     --switch-ink: var(--switch-white);
     --switch-line: var(--switch-white);

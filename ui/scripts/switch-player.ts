@@ -61,8 +61,11 @@ export async function switchPlayer(page: Page, url: string, preset: string) {
     const at = map?.ourTurn && unit.test(map.activeUnit?.label ?? '') ? target(map) : null;
     const go = at ? 'move-' + NAMES[DIRECTIONS.findIndex((d) => d.key === at.key)] : '';
     const moving = choices.some((c) => /^move-[NESW]{1,2}$/.test(c));
-    if (moving) await pick(choices.includes(go) ? go : 'unit-back');
-    else if (go && choices.includes('move-unit')) await pick('move-unit');
+    if (moving) {
+      // The panel keeps the diagonals on a page of their own.
+      const diagonal = go.length === 'move-NE'.length && choices.includes('move-diagonal');
+      await pick(choices.includes(go) ? go : diagonal ? 'move-diagonal' : 'unit-back');
+    } else if (go && choices.includes('move-unit')) await pick('move-unit');
     else if (choices.includes('next')) await pick('next');
     await page.waitForTimeout(300);
   };

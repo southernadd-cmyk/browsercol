@@ -191,8 +191,9 @@ async function switchGame(
   reached(CUT);
 
   for (const id of ['new', 'review', 'start']) await must(id);
-  if (cut) throw new Error('the server Engine was not cut off');
   await settle();
+  // Only now: on a slow connection the player can choose Start before the page asks for the server Engine.
+  if (cut) throw new Error('the server Engine was not cut off');
 
   reached('the first turn');
 

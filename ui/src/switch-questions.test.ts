@@ -24,6 +24,24 @@ function setup() {
 }
 const place = { tile: null, object: null };
 
+describe('several messages at once', () => {
+  it('reads them one at a time, and can be closed from any of them', () => {
+    const { queue, read, labels, pick } = setup();
+    const messages = ['The rebels grow.', 'Jamestown is hungry.', 'A ship arrived.'].map((text) => ({ text }));
+    queue.show('messages', { title: 'Turn report', messages, ok: 'OK' } as unknown as GuiEvents['messages']);
+    expect(read()?.prompt).toBe('Turn report · 1 of 3 · The rebels grow.');
+    expect(labels()).toEqual(['Next message', 'OK']);
+    pick('Next message');
+    expect(read()?.prompt).toBe('2 of 3 · Jamestown is hungry.');
+    pick('Next message');
+    expect(labels()).toEqual(['OK', 'First message']);
+    pick('First message');
+    expect(read()?.prompt).toMatch(/1 of 3/);
+    pick('OK');
+    expect(queue.current()).toBeNull();
+  });
+});
+
 describe('attacking', () => {
   const fight: GuiQuestions['preCombat']['ask'] = {
     attacker: 'Dutch Soldier',

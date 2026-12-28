@@ -18,6 +18,8 @@ export type SwitchContext = {
   blocked: boolean;
   busy?: boolean;
   prompt?: string;
+  /** What to say of a page with no prompt: what happened, and what the choices are about. */
+  say?: string;
   actions: readonly SwitchAction[];
 };
 
@@ -74,8 +76,13 @@ export function SwitchPanel(props: Props) {
   const mode: ScanMode = hosted ? (prefs.autoScan ? 'auto' : 'manual') : (access?.mode ?? localMode);
   const [state, setState] = useState(() => createScanner('auto', 0));
   const key = signature(context);
+  const text = (context.prompt ?? context.say ?? '').replaceAll(' · ', '. ');
+  const [repeats, setRepeats] = useState(0);
   const choices = [
     ...context.actions,
+    ...(prefs.ttsEnabled && text
+      ? [{ id: 'say-again', label: 'Say it again', enabled: true, run: () => setRepeats((n) => n + 1) }]
+      : []),
     ...(leaving
       ? []
       : hosted
@@ -135,19 +142,47 @@ export function SwitchPanel(props: Props) {
     controller.current?.configure(prefs.scanInterval, prefs.inputSensitivity);
   }, [prefs.scanInterval, prefs.inputSensitivity]);
 
+  // The game's windows stop above the panel (modal.css).
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const root = document.documentElement.style;
+    if (!box.current || typeof ResizeObserver !== 'function') return;
+    let frame = 0;
+    // In the next frame, as a window that changes size within the observer's own call is a page error (frame.tsx).
+    const watch = new ResizeObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      const height = `${Math.ceil(entry.borderBoxSize[0].blockSize)}px`;
+      frame = requestAnimationFrame(() => root.setProperty('--switch-h', height));
+    });
+    watch.observe(box.current);
+    return () => {
+      watch.disconnect();
+      cancelAnimationFrame(frame);
+      root.removeProperty('--switch-h');
+    };
+  }, []);
+
   const highlighted = enabled[state.index]?.id;
   const label = enabled[state.index]?.label;
+  // The question is said once, at the neutral stop before the choices; coming round to neutral again is silent.
+  const question = JSON.stringify([key, text, repeats]);
+  const said = useRef('');
+  const waiting = context.blocked || !!context.busy;
   useLayoutEffect(() => {
-    if (context.blocked || state.parked || !label || !prefs.ttsEnabled) return;
-    if (prefs.waitForSpeech) controller.current?.dispatch({ type: 'speech', active: true });
-    const cancel = speakSwitchLabel(label, prefs, () => {
+    if (waiting) said.current = '';
+    if (waiting || state.parked || !prefs.ttsEnabled) return;
+    if (!label && (!text || said.current === question)) return;
+    if (!label) said.current = question;
+    // Automatic scanning always lets a question finish: the first highlight would cut it off.
+    if (prefs.waitForSpeech || !label) controller.current?.dispatch({ type: 'speech', active: true });
+    const cancel = speakSwitchLabel(label ?? text, prefs, () => {
       controller.current?.dispatch({ type: 'speech', active: false });
     });
     return () => {
       cancel();
       controller.current?.dispatch({ type: 'speech', active: false });
     };
-  }, [label, context.blocked, state.parked, prefs]);
+  }, [label, text, question, waiting, state.parked, prefs]);
 
   const status = context.blocked
     ? 'Dialog open. Map scanning paused; use the dialog controls.'
@@ -168,6 +203,7 @@ export function SwitchPanel(props: Props) {
   };
   return (
     <section
+      ref={box}
       className="switch-panel"
       aria-label="Switch controls"
       data-switch-mode={mode}

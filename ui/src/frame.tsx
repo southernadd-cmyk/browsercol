@@ -164,10 +164,13 @@ function useFitToScreen(box: { current: HTMLElement | null }, fit: boolean) {
     /** The window's own size the scale was last worked out for. */
     let measured = { w: 0, h: 0 };
     const apply = () => {
-      const ui = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-zoom')) || 1;
+      const style = getComputedStyle(document.documentElement);
+      const ui = Number(style.getPropertyValue('--ui-zoom')) || 1;
+      // The switch panel's share of the screen (switch-panel.tsx).
+      const panel = parseFloat(style.getPropertyValue('--switch-h')) || 0;
       const root = document.documentElement;
       measured = { w: el.offsetWidth, h: el.offsetHeight };
-      const scale = fitScale(measured, { w: root.clientWidth, h: root.clientHeight }, ui);
+      const scale = fitScale(measured, { w: root.clientWidth, h: root.clientHeight - panel }, ui);
       if (scale !== null) el.style.setProperty('--fit', String(scale));
     };
     apply();

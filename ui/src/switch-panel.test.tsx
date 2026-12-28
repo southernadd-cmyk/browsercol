@@ -219,6 +219,60 @@ describe('the hosted switch panel', () => {
     }
   });
 
+  it('says the question once before the choices, holds the scan for it, and says it again when asked', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'parent')!;
+    const spoken: string[] = [];
+    let finish = () => {};
+    const hub = {
+      location: { origin: window.location.origin, pathname: '/switch/' },
+      NarbeScanManager: { getSettings: () => ({ autoScan: true, waitForSpeech: false, scanInterval: 2000 }) },
+      NarbeVoiceManager: { getSettings: () => ({ ttsEnabled: true }) },
+      SwitchHubSpeech: {
+        version: 1,
+        speak: (_: Window, text: string, done: () => void) => {
+          spoken.push(text);
+          finish = done;
+          return true;
+        },
+        cancel: () => true,
+      },
+      postMessage: vi.fn(),
+    };
+    Object.defineProperty(window, 'parent', { configurable: true, value: hub });
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    try {
+      const { update, unmount } = setup();
+      update({ key: 'turn-2', say: 'Turn 2. Caravel · 4 moves' });
+      expect(spoken).toEqual(['Turn 2. Caravel. 4 moves']);
+      wait(4000);
+      expect(spoken).toHaveLength(1);
+      act(() => finish());
+      wait(2000);
+      expect(spoken.at(-1)).toBe('Next unit');
+      wait(2000);
+      expect(spoken.at(-1)).toBe('Say it again');
+      // Round past Exit to neutral: silent, as it has been said.
+      wait(2000);
+      wait(2000);
+      expect(spoken).toEqual(['Turn 2. Caravel. 4 moves', 'Next unit', 'Say it again', 'Exit to hub']);
+      wait(2000);
+      wait(2000);
+      expect(spoken.at(-1)).toBe('Say it again');
+      press('Enter');
+      expect(spoken.at(-1)).toBe('Turn 2. Caravel. 4 moves');
+      // While the game works nothing is said; the same page after it is news again.
+      act(() => finish());
+      const before = spoken.length;
+      update({ busy: true });
+      expect(spoken).toHaveLength(before);
+      update({ busy: false });
+      expect(spoken.slice(before)).toEqual(['Turn 2. Caravel. 4 moves']);
+      unmount();
+    } finally {
+      Object.defineProperty(window, 'parent', original);
+    }
+  });
+
   it('asks once before leaving for the hub, with the way back first', () => {
     vi.useFakeTimers();
     const original = Object.getOwnPropertyDescriptor(window, 'parent')!;

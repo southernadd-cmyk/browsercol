@@ -86,8 +86,9 @@ export function colonyContext(
       return panel(dialog.event.header, [action('ok', dialog.event.ok, () => dialog.done())]);
     case 'messages': {
       const { title, messages, ok } = dialog.event;
-      const text = messages.length === 1 ? messages[0].text : (title ?? messages.length + ' messages');
-      return panel(text, [action('ok', ok, () => dialog.done())]);
+      // Several are read one at a time: switch-questions.ts.
+      if (messages.length > 1) return null;
+      return panel(messages[0]?.text ?? title ?? 'No messages', [action('ok', ok, () => dialog.done())]);
     }
     default:
       return null;

@@ -112,4 +112,40 @@
     --paper-head: #5a3714;
     --paper-link: #1f4f8b;
   }
+
+  /* The hub's high contrast setting, for a switch player: it takes the place of the palette (applyLook in main.tsx). */
+  :root[data-theme='contrast'] {
+    --menubar: #000000;
+    --menubar-ink: #ffffff;
+    --page: #000000;
+    --panel: #000000;
+    --box: #000000;
+    --stripe: rgb(255 255 255 / 14%);
+    --ink: #ffffff;
+    --muted: #ffffff;
+    --head: #ffdb45;
+    --line: #ffffff;
+    --btn: #000000;
+    --btn-ink: #ffffff;
+    --btn-hi: #ffffff;
+    --btn-lo: #ffffff;
+    --btn-hover: rgb(255 255 255 / 25%);
+    --accent: #ffdb45;
+    --link: #6ee7ff;
+    --progress-border: #ffffff;
+    --progress-now: rgb(255 255 255 / 27%);
+    --progress-next: rgb(255 255 255 / 14%);
+    --good: #7dff9b;
+    --bad: #ff9d9d;
+    --warn: #ffdb45;
+    --backdrop: rgb(0 0 0 / 80%);
+    --chip-border: #000000;
+    --pile-ink: #ffffff;
+    --pile-loss: #ff4d4d;
+    --pile-outline: #000000;
+    --paper-ink: #000000;
+    --paper-muted: #000000;
+    --paper-head: #000000;
+    --paper-link: #00308f;
+  }
 }

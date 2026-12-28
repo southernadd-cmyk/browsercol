@@ -154,3 +154,11 @@ and repeats it while the same unit can go on. Skip, fortify and stand guard go a
 orders, work on a tile and founding a colony are still confirmed. Go to is the game's own list of places. Menu also
 offers the last place a unit was sent by the map, through the route preview. End turn is always there: with units
 waiting the game says how many and asks once.
+
+## BC12 and BC13 — Hear and see what is happening
+With the hub's speech on, the panel says the question of each page once, at the neutral stop before its choices, and
+again for Say it again. Automatic scanning waits for a question to finish whatever Wait for speech says, as the first
+highlight would cut it off; a press always counts. After an order it says what came of it (switch-news.ts): moved to,
+arrived at, did not move, a new turn, no units left. The game's own messages are dialogs whose text is said; several at
+once are read one at a time. The hub's large text, high contrast and reduced motion apply to the whole page (applyLook
+in main.tsx), not only the panel, and the game's windows stop above the panel (--switch-h).

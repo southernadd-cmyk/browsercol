@@ -55,7 +55,7 @@ import { BUILD } from './build';
 import { keepTabOnPage } from './focus';
 import { leaveGuard } from './leave-guard';
 import { TipProvider, TooltipLayer } from './controls';
-import { MENUS, MenuBar, framePlaces, goodsIcons, type Menu } from './frame';
+import { MENUS, MenuBar, frameEffects, framePlaces, goodsIcons, type Menu } from './frame';
 import { CreditsDialog } from './credits';
 import { captureConsole } from './log-buffer';
 import { CopyDetailsContext, LogDialog, ShowLogContext, joinLogs } from './log';
@@ -157,7 +157,7 @@ import {
 import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
-import { hubParent } from './switch-preferences';
+import { hubParent, initialSwitchPreferences, subscribeSwitchPreferences } from './switch-preferences';
 import { keepProfile, leaveForHub, playerSettings, profileUnknown, savesDatabase } from './hub-profile';
 import { workerName } from './worker-name';
 import { canAnswer, colonyContext } from './switch-colony';
@@ -173,6 +173,7 @@ import {
   type LeavePage,
 } from './switch-saves';
 import { tradeMenu } from './switch-trade';
+import { frontSays, orderNews, type OrderResult } from './switch-news';
 import { menuActions as turnMenu, turnActions } from './switch-turn';
 import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
@@ -556,6 +557,7 @@ let statusLine = '';
 /** The turn the last map was of, and the banner over the map about it (turn-banner.tsx). */
 let lastTurn: TurnFacts | null = null;
 let banner: TurnNotice | null = null;
+let turnSaid = '';
 /** The player the Engine says is moving, held on the banner long enough to read (MoverHold). */
 let mover: Mover | null = null;
 const moverHold = new MoverHold((m) => {
@@ -721,13 +723,22 @@ framePlaces.saved = () => {
     // They last until the page closes.
   }
 };
+/**
+ * How the hub's player sees the page: large text, high contrast and reduced motion, over the game's own preferences.
+ * Outside the hub these are all off.
+ */
+let access = initialSwitchPreferences();
+/** How much bigger the hub's large text is. */
+const LARGE_TEXT = 1.3;
 /** The preferences the page's look follows: the theme, motion, dimming, and FreeCol's display scaling and font size. */
 function applyLook(p: Prefs) {
-  applyTheme(document.documentElement, p.palette, p.fonts, urlPalette);
+  applyTheme(document.documentElement, p.palette, p.fonts, access.highContrast ? 'contrast' : urlPalette);
+  document.documentElement.toggleAttribute('data-reduced-motion', access.reducedMotion);
   syncThemeColor();
   setPixelCap(pixelCap(p.renderCap, matchMedia('(pointer: coarse)').matches)); // read as the map starts and resizes
-  map.setMotion(moveMs(p), blinkMs(p), p.activeStyle);
-  map.setTerrainAnimation(terrainAnimation(p));
+  const still = access.reducedMotion;
+  map.setMotion(still ? 0 : moveMs(p), still ? 0 : blinkMs(p), p.activeStyle);
+  map.setTerrainAnimation(still ? 'off' : terrainAnimation(p));
   document.body.dataset.dimUnfocused = p.dimUnfocused;
   map.setColonyLabels(pageOption(p, 'model.option.displayColonyLabels') as ColonyLabels);
   showCompass(pageOption(p, 'model.option.displayCompassRose'));
@@ -736,17 +747,24 @@ function applyLook(p: Prefs) {
   goodsIcons.countFrom = pageOption(p, 'model.option.guiMinNumberToDisplayGoodsCount');
   const root = document.documentElement.style;
   root.setProperty('--ui-zoom', String(uiZoom(p)));
-  const f = fontScale(p);
-  if (f === 1) for (const t of ['--fs', '--fs-s', '--fs-h']) root.removeProperty(t);
+  const f = fontScale(p) * (access.largeText ? LARGE_TEXT : 1);
+  if (f === 1) for (const t of ['--fs', '--fs-s', '--fs-h', '--caption-size']) root.removeProperty(t);
   else
     for (const [t, px] of [
       ['--fs', 15],
       ['--fs-s', 13],
       ['--fs-h', 17],
+      ['--caption-size', 12],
     ] as const)
       root.setProperty(t, `${Math.round(px * f)}px`);
 }
 applyLook(prefs);
+subscribeSwitchPreferences(access, (next) => {
+  access = next;
+  applyLook(prefs);
+});
+const systemMotion = frameEffects.motion;
+frameEffects.motion = () => !access.reducedMotion && systemMotion();
 /** FreeCol's client options as the Preferences window shows them, and their defaults, once the data has loaded. */
 let freecolOptions: OptionGroup | null = null;
 let freecolDefaults = new Map<string, unknown>();
@@ -906,6 +924,7 @@ let standaloneScanMode: SwitchAccess['mode'] = carriedSwitchMode ?? 'auto';
 let gamePage: GamePage | null = null;
 function setGamePage(next: GamePage | null) {
   gamePage = next;
+  if (next) switchNews = '';
   renderSide();
 }
 /** Save to the browser's store under the nation and turn: the file picker and the name field need a pointer or keys. */
@@ -954,18 +973,23 @@ let switchBusy = false;
 /** The last move made by switch, to keep going; and the last place a unit was sent, to send another. */
 let lastMove: { unit: string; direction: Direction } | null = null;
 let lastPlace: Tile | null = null;
+/** What the order being carried out has done so far, and what the last one did, until the player goes on. */
+let orderResult: OrderResult & { unit?: string; turn?: string } = { moving: false, to: null };
+let switchNews = '';
 // A founding order can ask several questions before the final map arrives.
 let switchFounding = false;
 let switchOrderSerial = 0;
 function setUnitPage(next: UnitPage | null) {
   const clear = unitPage?.kind === 'route' && next?.kind !== 'route';
   unitPage = next;
+  if (next) switchNews = '';
   if (clear) dispatch({ k: 'preview', path: null });
   else renderSide();
 }
 function setMapBrowse(next: MapBrowse | null) {
   if (unitPage) setUnitPage(null);
   mapBrowse = next;
+  if (next) switchNews = '';
   dispatch({ k: 'inspect', at: next?.tile ?? null });
 }
 function disableSwitchMode() {
@@ -1297,6 +1321,8 @@ function switchOrder(run: () => void, unit?: string, founding = false) {
   switchBusy = true;
   switchFounding = founding;
   switchOrderSerial++;
+  switchNews = '';
+  orderResult = { moving: false, to: null, unit, turn: lastTurn.turn };
   if (mapBrowse) setMapBrowse(null);
   else setUnitPage(null);
   try {
@@ -1308,6 +1334,13 @@ function switchOrder(run: () => void, unit?: string, founding = false) {
     throw e;
   }
 }
+/** An order to move, after which staying put is worth saying. */
+function moveOrder(run: () => void, unit: string) {
+  switchOrder(() => {
+    orderResult.moving = true;
+    run();
+  }, unit);
+}
 /** The last move once more, while the unit that made it is still the active one and can go on. */
 function moveAgain(): SwitchContext['actions'][number] | null {
   const active = view.active;
@@ -1317,7 +1350,7 @@ function moveAgain(): SwitchContext['actions'][number] | null {
   const from = active.tile;
   const step = movementActions(lastMap, from, direction.length === 2, (d) => {
     if (view.active?.unit !== unit || !samePosition(view.active.tile, from)) return;
-    switchOrder(() => runCommand({ k: 'move', direction: d }), unit);
+    moveOrder(() => runCommand({ k: 'move', direction: d }), unit);
   }).find((a) => a.id === `move-${direction}`);
   return step?.enabled ? step : null;
 }
@@ -1371,7 +1404,7 @@ function unitPageActions(): SwitchContext['actions'] {
       )
         return;
       lastMove = { unit: page.unit, direction };
-      switchOrder(() => runCommand({ k: 'move', direction }), page.unit);
+      moveOrder(() => runCommand({ k: 'move', direction }), page.unit);
     };
     const directions = movementActions(m, page.origin, page.kind === 'diagonal', move);
     return page.kind === 'move'
@@ -1461,7 +1494,7 @@ function unitPageActions(): SwitchContext['actions'] {
             }
             if (routeArrival(fresh, tile) === null) return;
             lastPlace = tile;
-            switchOrder(() => gotoClient?.goToUnit(page.unit, ...tile), page.unit);
+            moveOrder(() => gotoClient?.goToUnit(page.unit, ...tile), page.unit);
           },
           routeArrival(page.path, tile) !== null,
         ),
@@ -1507,6 +1540,7 @@ function switchContext(): SwitchContext {
       key: JSON.stringify([...key, unitPage, mapBrowse]),
       blocked,
       busy: switchBusy,
+      say: unitPageSays(unitPage),
       actions: unitPageActions(),
     };
   if (mapBrowse && lastMap) {
@@ -1518,7 +1552,8 @@ function switchContext(): SwitchContext {
         enabled: ourTurn,
         run: () => setUnitPage({ kind: 'tile' }),
       });
-    return { key: JSON.stringify([...key, mapBrowse, view.zoom]), blocked, busy: switchBusy, actions };
+    const say = describeBrowse(lastMap, mapBrowse);
+    return { key: JSON.stringify([...key, mapBrowse, view.zoom]), blocked, busy: switchBusy, say, actions };
   }
   if (gamePage) {
     const actions = gameActions(gamePage, ourTurn, {
@@ -1531,6 +1566,7 @@ function switchContext(): SwitchContext {
       key: JSON.stringify([...key, gamePage]),
       blocked,
       busy: switchBusy || gamePage.status === 'saving',
+      say: gamePrompt(gamePage),
       actions,
     };
   }
@@ -1538,6 +1574,7 @@ function switchContext(): SwitchContext {
     key: JSON.stringify(key),
     blocked,
     busy: switchBusy,
+    say: frontSays({ ourTurn, news: switchNews, unit }),
     actions: turnActions(
       {
         ourTurn,
@@ -1567,6 +1604,31 @@ function switchContext(): SwitchContext {
       },
     ),
   };
+}
+/** What a page of the active unit's choices is about. */
+function unitPageSays(page: UnitPage): string {
+  switch (page.kind) {
+    case 'orders':
+      return page.pending === 'buildColony' && lastMap
+        ? `${describeBrowse(lastMap, { tile: page.origin, regions: [], page: 'map' })} · ${orderPrompt(page)}`
+        : orderPrompt(page);
+    case 'select':
+      return unitChoices(page.menu).length
+        ? `Choose your unit · page ${page.page + 1}`
+        : 'No selectable units on this tile.';
+    case 'route': {
+      const turns = mapBrowse && routeArrival(page.path, mapBrowse.tile);
+      if (turns === null) return 'No route to this tile.';
+      return `Route preview · ${turns === 0 ? 'This turn' : `Estimated ${turns} turns`}`;
+    }
+    case 'menu':
+      return 'Units, map, Europe and your game.';
+    case 'tile':
+      return 'Choose a unit or plan a route.';
+    case 'move':
+    case 'diagonal':
+      return 'Choose movement direction.';
+  }
 }
 function renderSide() {
   // When the last window closes the focus goes back to the map, so the next arrow key moves the unit.
@@ -1795,29 +1857,14 @@ function renderSide() {
                     {activeUnitFacts(view)?.label} · {activeUnitFacts(view)?.status}
                   </div>
                 )}
-                {unitPage?.kind === 'orders' && (
-                  <div data-switch-unit-page="orders" aria-live="polite">
-                    {unitPage.pending === 'buildColony' && lastMap && (
-                      <span>{describeBrowse(lastMap, { tile: unitPage.origin, regions: [], page: 'map' })} · </span>
-                    )}
-                    {orderPrompt(unitPage)}
+                {switchNews && (
+                  <div data-switch-news aria-live="polite">
+                    {switchNews}
                   </div>
                 )}
-                {unitPage && unitPage.kind !== 'orders' && (
+                {unitPage && (
                   <div data-switch-unit-page={unitPage.kind} aria-live="polite">
-                    {unitPage.kind === 'select'
-                      ? unitChoices(unitPage.menu).length
-                        ? `Choose your unit · page ${unitPage.page + 1}`
-                        : 'No selectable units on this tile.'
-                      : unitPage.kind === 'route' && mapBrowse
-                        ? routeArrival(unitPage.path, mapBrowse.tile) === null
-                          ? 'No route to this tile.'
-                          : `Route preview · ${routeArrival(unitPage.path, mapBrowse.tile) === 0 ? 'This turn' : `Estimated ${routeArrival(unitPage.path, mapBrowse.tile)} turns`}`
-                        : unitPage.kind === 'menu'
-                          ? 'Units, map, Europe and your game.'
-                          : unitPage.kind === 'tile'
-                            ? 'Choose a unit or plan a route.'
-                            : 'Choose movement direction.'}
+                    {unitPageSays(unitPage)}
                   </div>
                 )}
                 {gamePage && (
@@ -2018,7 +2065,10 @@ const gui: GuiHandlers = {
       viewChanges.change(() => dispatch({ k: 'selectedTile', ...e, always }), true);
     },
     focus: (e) => viewChanges.change(() => dispatch({ k: 'focus', ...e }), true),
-    animateMove: (e) => map.moved(e),
+    animateMove: (e) => {
+      if (switchBusy && e.unit === orderResult.unit) orderResult.to = e.to;
+      map.moved(e);
+    },
     sound: (e) => playSound(e.key),
     information: (e) => dialogQueue.show('information', e, popupClosed(e)),
     error: (e) => {
@@ -2119,6 +2169,10 @@ function drawMap(m: MapView) {
   // A new turn's notice stays through the maps of its turn; the AI's goes when play comes back.
   if (m.ourTurn) moverHold.clear();
   banner = turnNotice(lastTurn, m, mover) ?? (banner?.kind === 'new' && m.ourTurn ? banner : null);
+  if (banner?.kind === 'new' && banner.text !== turnSaid) {
+    turnSaid = banner.text;
+    switchNews = `${banner.text}.`;
+  }
   // FreeCol's disable end turn background option: no banner while the others move.
   if (banner?.kind === 'ai' && pageOption(prefs, 'model.option.disableGrayLayer')) banner = null;
   const newTurn = lastTurn?.turn !== m.turn;
@@ -2149,6 +2203,8 @@ function drawMap(m: MapView) {
         if (switchOrderSerial !== serial) return;
         switchBusy = false;
         switchFounding = false;
+        // A new turn has said so itself.
+        if (lastMap && lastTurn?.turn === orderResult.turn) switchNews = orderNews(lastMap, orderResult);
         renderSide();
       });
   }

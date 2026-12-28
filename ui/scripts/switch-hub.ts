@@ -164,7 +164,7 @@ export async function switchHub(page: Page, url: string): Promise<string> {
   const databases = () => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name ?? ''));
   const before = (await databases()).join();
   game = await launch('nobody', 'new=');
-  await game.waitForSelector('text=This player could not be found', { timeout: 60000 });
+  await game.waitForSelector('.switch-panel >> text=This player could not be found', { timeout: 60000 });
   await left(await leave(game));
   if ((await databases()).join() !== before) throw new Error(`a game of nobody's opened ${(await databases()).join()}`);
   await outside("after a game of nobody's");

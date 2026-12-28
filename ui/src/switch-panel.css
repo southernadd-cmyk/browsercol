@@ -1,4 +1,9 @@
 @layer components {
+  /* The hub's reduced motion, for the whole page. */
+  :root[data-reduced-motion] * {
+    transition: none;
+    animation: none;
+  }
   :root {
     --switch-bg: #17263a;
     --switch-ink: #ffffff;

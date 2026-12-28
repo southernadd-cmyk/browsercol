@@ -123,6 +123,18 @@ export function questionMenu(current: () => Dialog | null, draw: () => void) {
         return told([dialog.event.name, dialog.event.description]);
       case 'highScores':
         return told([dialog.event.text ?? 'High scores']);
+      case 'messages': {
+        const { title, messages, ok } = dialog.event;
+        const last = offset + 1 >= messages.length;
+        const close = button('ok', ok, () => dialog.done());
+        const text = [offset ? null : title, `${offset + 1} of ${messages.length}`, messages[offset]?.text];
+        return panel(
+          text.filter(Boolean).join(' · '),
+          last
+            ? [close, button('first', 'First message', () => go({ offset: 0 }))]
+            : [button('next', 'Next message', () => go({ offset: offset + 1 })), close],
+        );
+      }
       case 'findSettlement':
       case 'tradeRoutes':
       case 'options':
@@ -136,7 +148,6 @@ export function questionMenu(current: () => Dialog | null, draw: () => void) {
       case 'information':
       case 'error':
       case 'eventPanel':
-      case 'messages':
       // Answered by switch-trade.ts.
       case 'europe':
       case 'amount':

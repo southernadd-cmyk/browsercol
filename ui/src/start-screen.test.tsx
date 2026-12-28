@@ -243,7 +243,7 @@ test('links the source and opens the credits, which name the CC BY authors and t
   render(<StartScreen options={options} start={() => {}} />);
   expect(document.querySelector('[data-build]')?.textContent).toBe(BUILD);
   expect(screen.getByRole('link', { name: 'Source code' }).getAttribute('href')).toBe(
-    'https://github.com/shivan2418/browsercol',
+    'https://github.com/southernadd-cmyk/browsercol',
   );
   expect(screen.queryByRole('dialog', { name: 'About BrowserCol' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Credits' }));

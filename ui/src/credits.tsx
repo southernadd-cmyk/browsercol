@@ -12,7 +12,9 @@ import cinzelOfl from './fonts/cinzel/OFL.txt?url';
 import notoSansOfl from './fonts/noto-sans/OFL.txt?url';
 import { useCoverage } from './coverage';
 
-export const SOURCE_URL = 'https://github.com/shivan2418/browsercol';
+export const SOURCE_URL = 'https://github.com/southernadd-cmyk/browsercol';
+/** The game this one was changed from. */
+export const ORIGINAL_URL = 'https://github.com/shivan2418/browsercol';
 /** The website's changes page. The game runs at <site>/play/, so it is one level up (#402). */
 export const CHANGES_URL = '../changes/';
 export const FREECOL_URL = 'https://github.com/FreeCol/freecol';
@@ -171,7 +173,10 @@ export function CreditsDialog({ close }: { close: () => void }) {
           <Heading space="section">Source code</Heading>
           <ul>
             <li>
-              BrowserCol: <Link href={SOURCE_URL}>{SOURCE_URL}</Link>
+              This version, changed to be played with switches: <Link href={SOURCE_URL}>{SOURCE_URL}</Link>
+            </li>
+            <li>
+              BrowserCol: <Link href={ORIGINAL_URL}>{ORIGINAL_URL}</Link>
             </li>
             <li>
               FreeCol: <Link href={FREECOL_URL}>{FREECOL_URL}</Link>

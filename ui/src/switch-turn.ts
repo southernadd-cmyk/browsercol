@@ -51,6 +51,7 @@ export interface MenuRuns {
   lastPlace: () => void;
   map: () => void;
   europe: () => void;
+  help: () => void;
   game: () => void;
 }
 
@@ -64,5 +65,6 @@ export function menuActions(f: MenuFacts, run: MenuRuns): SwitchAction[] {
     ...(f.lastPlace ? [action('last-place', 'Go to the last place', true, run.lastPlace)] : []),
     action('centre', 'Centre on unit', f.unit, run.centre),
     action('game', 'Game menu', true, run.game),
+    action('help', 'Help', true, run.help),
   ];
 }

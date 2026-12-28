@@ -13,6 +13,7 @@ import { TitleBackdrop } from './title-backdrop';
 import './title-screen.css';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
+import { HELP, helpActions, helpSays } from './switch-help';
 import { loadActions } from './switch-saves';
 import './switch-setup.css';
 
@@ -61,6 +62,8 @@ export function TitleScreen({
   const [stayed, setStayed] = useState(false);
   /** The first save shown on the switch menu's Load game page; null on its main page. */
   const [loadFrom, setLoadFrom] = useState<number | null>(null);
+  /** The open page of the switch guide; null for none. */
+  const [help, setHelp] = useState<number | null>(null);
   /** A menu choice: the click is also the gesture the title music waits for. */
   const choose = (then: () => void) => () => {
     chosen?.();
@@ -70,29 +73,34 @@ export function TitleScreen({
   // Load Game opens the saves; with none, the file chooser straight away.
   const load = saves.length > 0 ? () => setSavesShown(true) : openFile;
   const context: SwitchContext = {
-    key: JSON.stringify(['title', loadFrom]),
+    key: JSON.stringify(['title', loadFrom, help]),
     blocked: false,
+    say:
+      help !== null ? helpSays(help) : loadFrom === null ? 'BrowserCol. Main menu.' : 'Your saved games, newest first.',
     actions:
-      loadFrom !== null && openGame
-        ? loadActions(
-            saves,
-            loadFrom,
-            (id) => choose(() => openGame(id))(),
-            setLoadFrom,
-            () => setLoadFrom(null),
-          )
-        : [
-            {
-              id: 'continue',
-              label: newest ? `Continue: ${defaultSaveName(newest)}` : 'Continue',
-              enabled: !!newest && !!openGame,
-              run: choose(() => newest && openGame?.(newest.id)),
-            },
-            { id: 'new', label: 'New game', enabled: true, run: choose(newGame) },
-            { id: 'load', label: 'Load game', enabled: !!newest && !!openGame, run: choose(() => setLoadFrom(0)) },
-            // In the hub the panel's own Exit to hub is the way out.
-            ...(hubParent() ? [] : [{ id: 'quit', label: 'Quit', enabled: true, run: () => setStayed(!quit()) }]),
-          ],
+      help !== null
+        ? helpActions(help, setHelp, () => setHelp(null))
+        : loadFrom !== null && openGame
+          ? loadActions(
+              saves,
+              loadFrom,
+              (id) => choose(() => openGame(id))(),
+              setLoadFrom,
+              () => setLoadFrom(null),
+            )
+          : [
+              {
+                id: 'continue',
+                label: newest ? `Continue: ${defaultSaveName(newest)}` : 'Continue',
+                enabled: !!newest && !!openGame,
+                run: choose(() => newest && openGame?.(newest.id)),
+              },
+              { id: 'new', label: 'New game', enabled: true, run: choose(newGame) },
+              { id: 'load', label: 'Load game', enabled: !!newest && !!openGame, run: choose(() => setLoadFrom(0)) },
+              { id: 'help', label: 'Help', enabled: true, run: () => setHelp(0) },
+              // In the hub the panel's own Exit to hub is the way out.
+              ...(hubParent() ? [] : [{ id: 'quit', label: 'Quit', enabled: true, run: () => setStayed(!quit()) }]),
+            ],
   };
   const switchContext = useRef(context);
   useLayoutEffect(() => {
@@ -110,11 +118,13 @@ export function TitleScreen({
             close={() => switchAccess.setEnabled(false)}
           >
             <div className="switch-setup-info">
-              <h1>{loadFrom === null ? 'BrowserCol' : 'Load game'}</h1>
+              <h1>{help !== null ? HELP[help].title : loadFrom === null ? 'BrowserCol' : 'Load game'}</h1>
               <p>
-                {loadFrom === null
-                  ? 'Continue your last game, start a new one or load another.'
-                  : `Your saved games, newest first: ${loadFrom + 1} to ${Math.min(loadFrom + 4, saves.length)} of ${saves.length}.`}
+                {help !== null
+                  ? HELP[help].text
+                  : loadFrom === null
+                    ? 'Continue your last game, start a new one or load another.'
+                    : `Your saved games, newest first: ${loadFrom + 1} to ${Math.min(loadFrom + 4, saves.length)} of ${saves.length}.`}
               </p>
               {openNote && <p role="alert">{openNote}</p>}
               {stayed && <p>The browser keeps this tab open: close the tab to quit.</p>}

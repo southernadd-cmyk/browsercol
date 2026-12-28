@@ -31,13 +31,13 @@ describe('the first switch page of a turn', () => {
 
   it('keeps the rest behind Menu, with the last place only when there is one', () => {
     const go = vi.fn();
-    const runs = { back: go, next: go, centre: go, lastPlace: go, map: go, europe: go, game: go };
+    const runs = { back: go, next: go, centre: go, lastPlace: go, map: go, europe: go, help: go, game: go };
     const ids = (lastPlace: boolean, unit = true) =>
       menuActions({ unit, europe: true, lastPlace }, runs)
         .filter((a) => a.enabled)
         .map((a) => a.id);
-    expect(ids(false)).toEqual(['menu-back', 'next', 'map', 'europe', 'centre', 'game']);
+    expect(ids(false)).toEqual(['menu-back', 'next', 'map', 'europe', 'centre', 'game', 'help']);
     expect(ids(true)).toContain('last-place');
-    expect(ids(false, false)).toEqual(['menu-back', 'map', 'europe', 'game']);
+    expect(ids(false, false)).toEqual(['menu-back', 'map', 'europe', 'game', 'help']);
   });
 });

@@ -158,6 +158,28 @@ for (const name of browsers) {
     await scanTo('menu');
     await scanTo('europe');
     await scanner.locator('[data-switch-action="trade-ships"]').waitFor({ timeout: 60_000 });
+    // Buy and sell by switch: the first goods offered, in the largest amount.
+    const wait = (id: string) =>
+      scanner.locator(`[data-switch-action="${id}"]:not(:disabled)`).waitFor({ timeout: 60_000 });
+    await page.evaluate(() => (window.__hold = 'europe,choice,amount'));
+    for (const [side, spends] of [
+      ['buy', true],
+      ['sell', false],
+    ] as const) {
+      const had = await gold(page);
+      for (const id of ['trade-ships', 'trade-ship-0', 'trade-' + side, 'trade-goods-0', 'trade-review']) {
+        await wait(id);
+        await scanTo(id);
+      }
+      const amount = scanner.locator('[data-switch-action^="trade-amount-"]').first();
+      await amount.waitFor({ timeout: 60_000 });
+      await scanTo((await amount.getAttribute('data-switch-action'))!);
+      await wait('trade-confirm');
+      await scanTo('trade-confirm');
+      const has = await goldAfter(page, had);
+      check(`${name}: ${side}ing goods by switch`, spends ? has < had : has > had, `${had} -> ${has}`);
+      await wait('trade-ships');
+    }
     for (const id of ['trade-ships', 'trade-ship-0', 'trade-sail', 'trade-depart']) await scanTo(id);
     await scanner.locator('[data-switch-action^="trade-port-"]').first().waitFor({ timeout: 60_000 });
     await scanTo('trade-cancel');

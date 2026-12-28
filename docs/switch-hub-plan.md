@@ -162,3 +162,13 @@ highlight would cut it off; a press always counts. After an order it says what c
 arrived at, did not move, a new turn, no units left. The game's own messages are dialogs whose text is said; several at
 once are read one at a time. The hub's large text, high contrast and reduced motion apply to the whole page (applyLook
 in main.tsx), not only the panel, and the game's windows stop above the panel (--switch-h).
+
+## BC15, BC16 and BC17 — Ready for the hub
+- Help is a guide of nine short pages (switch-help.ts), from the title and from Menu, and is spoken like any page.
+- Six milestones (hub-awards.ts) are sent to the hub as they happen in play, never for what a loaded save holds. The
+  founding father is known by the game's English words.
+- site/hub.config.json and its cover are put at the root of the site by tools/site.sh. The game's id is `browsercol`.
+  Both hub flags are false until it has been played with real switches.
+- The source link and credits name this repository, with BrowserCol and FreeCol credited.
+- switch-game.ts plays a new game in a stand-in hub with one switch and with two: set up, sail, land, found, give the
+  founder work, leave with the game saved, come back and go on. europe.ts buys and sells by switch.

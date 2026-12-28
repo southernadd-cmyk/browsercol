@@ -106,6 +106,7 @@ jobs:
         include:
           # The short ones, each in the browsers it picks itself.
           - script: debug europe
+          - script: switch-game
           - script: tileset looks
     steps:
       - uses: actions/checkout@v7

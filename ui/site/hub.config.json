@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "browsercol",
+  "title": "BrowserCol",
+  "description": "Sail to the New World, found colonies, trade with Europe and meet other nations. Turn based, with no time limits.",
+  "version": "1.0.0",
+  "launchPath": "./play/",
+  "image": "cover.webp",
+  "standalone": true,
+  "profileSaves": 1,
+  "controls": {
+    "oneSwitch": "Wait for the highlight, then press your switch to choose.",
+    "speech": true,
+    "timers": false,
+    "twoSwitch": "Next switch moves. Select switch chooses."
+  },
+  "hubs": { "switch": false, "benny": false },
+  "achievements": [
+    { "id": "first-landing", "title": "Land Ahoy", "description": "Go ashore in the New World." },
+    { "id": "first-colony", "title": "A New Home", "description": "Found your first colony." },
+    { "id": "five-colonies", "title": "Spreading Out", "description": "Have five colonies at once." },
+    { "id": "first-sale", "title": "Open for Business", "description": "Sell goods in Europe." },
+    { "id": "first-treaty", "title": "Good Neighbours", "description": "Accept an agreement with another nation." },
+    { "id": "first-father", "title": "Founding Father", "description": "Have a founding father join your congress." }
+  ]
+}

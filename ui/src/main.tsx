@@ -173,6 +173,8 @@ import {
   type LeavePage,
 } from './switch-saves';
 import { tradeMenu } from './switch-trade';
+import { award, fatherJoined, landed, mapAwards, sold } from './hub-awards';
+import { helpActions, helpSays } from './switch-help';
 import { frontSays, orderNews, type OrderResult } from './switch-news';
 import { menuActions as turnMenu, turnActions } from './switch-turn';
 import { workerMenu } from './switch-workers';
@@ -966,6 +968,7 @@ type UnitPage =
   | { kind: 'move' | 'diagonal'; unit: string; origin: Tile }
   | { kind: 'tile' }
   | { kind: 'menu' }
+  | { kind: 'help'; page: number }
   | { kind: 'select'; menu: MenuData | null; page: number }
   | { kind: 'route'; unit: string; path: PathStep[] | null };
 let unitPage: UnitPage | null = null;
@@ -976,6 +979,8 @@ let lastPlace: Tile | null = null;
 /** What the order being carried out has done so far, and what the last one did, until the player goes on. */
 let orderResult: OrderResult & { unit?: string; turn?: string } = { moving: false, to: null };
 let switchNews = '';
+/** Europe as last shown, to tell a sale by. */
+let lastEurope: GuiEvents['europe'] | null = null;
 // A founding order can ask several questions before the final map arrives.
 let switchFounding = false;
 let switchOrderSerial = 0;
@@ -1439,10 +1444,17 @@ function unitPageActions(): SwitchContext['actions'] {
         },
         map: () => setMapBrowse(initialBrowse(m, view)),
         europe: close(() => runCommand({ k: 'showEurope' })),
+        help: () => setUnitPage({ kind: 'help', page: 0 }),
         game: close(() => setGamePage({ status: 'ready' })),
       },
     );
   }
+  if (page.kind === 'help')
+    return helpActions(
+      page.page,
+      (n) => setUnitPage({ kind: 'help', page: n }),
+      () => setUnitPage(null),
+    );
   const tile = mapBrowse?.tile;
   if (!tile) return [back(() => setUnitPage(null))];
   switch (page.kind) {
@@ -1623,6 +1635,8 @@ function unitPageSays(page: UnitPage): string {
     }
     case 'menu':
       return 'Units, map, Europe and your game.';
+    case 'help':
+      return helpSays(page.page);
     case 'tile':
       return 'Choose a unit or plan a route.';
     case 'move':
@@ -2067,6 +2081,8 @@ const gui: GuiHandlers = {
     focus: (e) => viewChanges.change(() => dispatch({ k: 'focus', ...e }), true),
     animateMove: (e) => {
       if (switchBusy && e.unit === orderResult.unit) orderResult.to = e.to;
+      // Only our units move in our turn. It is a passenger who lands, while the ship is still the active unit.
+      if (lastTurn?.ourTurn && lastMap && landed(lastMap, e.from, e.to)) award('first-landing');
       map.moved(e);
     },
     sound: (e) => playSound(e.key),
@@ -2089,11 +2105,16 @@ const gui: GuiHandlers = {
       dialogQueue.show('highScores', e);
     },
     tradeRoutes: (e) => dialogQueue.replace('tradeRoutes', e),
-    europe: (e) => showEurope(dialogQueue, e),
+    europe: (e) => {
+      if (sold(lastEurope, e)) award('first-sale');
+      lastEurope = e;
+      showEurope(dialogQueue, e);
+    },
     options: (e) => dialogQueue.replace('options', e, (open) => open.kind === e.kind),
     // A report that is open is replaced: a link in it opens a detail in its place.
     report: (e) => dialogQueue.replace('report', e),
     messages: (raw) => {
+      if (fatherJoined(raw.messages)) award('first-father');
       const e = { ...raw, messages: visibleMessages(prefs, raw.messages) };
       if (e.regrouped) dialogQueue.replace('messages', e, (open) => open.title === e.title);
       // The turn report (it has the group by option) opens even with no messages, and says so.
@@ -2130,7 +2151,12 @@ const gui: GuiHandlers = {
     goods: (q) => afterSlide(() => dialogQueue.ask('goods', q)),
     endTurn: (q) => afterSlide(() => dialogQueue.ask('endTurn', q)),
     preCombat: (q) => afterSlide(() => dialogQueue.ask('preCombat', q)),
-    negotiation: (q) => afterSlide(() => dialogQueue.ask('negotiation', q)),
+    negotiation: (q) =>
+      afterSlide(async () => {
+        const answer = await dialogQueue.ask('negotiation', q);
+        if (answer?.status === 'accept') award('first-treaty');
+        return answer;
+      }),
     names: (q) => afterSlide(() => dialogQueue.ask('names', q)),
     father: (q) => afterSlide(() => dialogQueue.ask('father', q)),
     warehouse: (q) => afterSlide(() => dialogQueue.ask('warehouse', q)),
@@ -2190,6 +2216,7 @@ function drawMap(m: MapView) {
   if (m.ourTurn) autosaveSoon();
   turnAutosave(m);
   renderSide();
+  for (const a of mapAwards(lastMap, m)) award(a);
   lastMap = m;
   showTabTitle();
   viewChanges.change(() => dispatch({ k: 'map', map: m }), false);

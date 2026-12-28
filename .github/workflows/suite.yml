@@ -61,6 +61,8 @@ jobs:
         with:
           ref: ${{ env.COMMIT }}
       - run: ./dev.sh ./build.sh
+      # The container builds as root, and the runtime comes from a mktemp file only its owner may read.
+      - run: sudo chown -R "$USER" dist ui/generated
       - uses: actions/upload-artifact@v7
         with:
           name: built

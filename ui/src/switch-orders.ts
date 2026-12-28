@@ -4,6 +4,8 @@ import type { SwitchAction } from './switch-panel';
 
 const standing = ['skip', 'fortify', 'sentry', 'clearOrders', 'buildColony'] as const;
 const work = ['road', 'plow', 'clearForest'] as const;
+/** Orders that do no harm go at once: the next turn undoes them. */
+const harmless: readonly string[] = ['skip', 'fortify', 'sentry'];
 type Order = (typeof standing)[number] | (typeof work)[number];
 const labels: Record<Order, string> = {
   skip: 'Skip this turn',
@@ -71,7 +73,9 @@ export function orderActions(
     label: labels[k],
     enabled: allowed(k),
     run: () => {
-      if (allowed(k)) navigate({ ...group, pending: k });
+      if (!allowed(k)) return;
+      if (harmless.includes(k)) issue({ k });
+      else navigate({ ...group, pending: k });
     },
   }));
   if (page.group === 'work') return [...choices, back({ ...group, group: 'unit' })];

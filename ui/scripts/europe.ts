@@ -155,6 +155,7 @@ for (const name of browsers) {
       }
       throw new Error('switch scan missed ' + id);
     };
+    await scanTo('menu');
     await scanTo('europe');
     await scanner.locator('[data-switch-action="trade-ships"]').waitFor({ timeout: 60_000 });
     for (const id of ['trade-ships', 'trade-ship-0', 'trade-sail', 'trade-depart']) await scanTo(id);

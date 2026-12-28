@@ -90,23 +90,25 @@ describe('switch unit orders', () => {
   });
 
   it('rechecks availability when a highlighted order is selected and when confirmed', () => {
-    const menu = setup(['fortify']);
-    const choice = menu.action('order-fortify');
+    const menu = setup(['road']);
+    menu.action('tile-work').run();
+    const page = menu.page();
+    const choice = menu.action('order-road');
     menu.change([]);
     choice.run();
-    expect(menu.page()).toBe(unit);
-    menu.change(['fortify']);
-    menu.action('order-fortify').run();
-    const confirm = menu.action('confirm-fortify');
+    expect(menu.page()).toBe(page);
+    menu.change(['road']);
+    menu.action('order-road').run();
+    const confirm = menu.action('confirm-road');
     menu.change(['skip']);
     expect(menu.enabled()).toEqual(['orders-back']);
     confirm.run();
     expect(menu.issued).toEqual([]);
   });
 
-  it('only runs the chosen order after confirmation in either scan mode', () => {
+  it('runs a harmless order at once, and founding only after confirmation, in either scan mode', () => {
     for (const mode of ['auto', 'manual'] as const) {
-      const menu = setup(['skip', 'fortify']);
+      const menu = setup(['skip', 'fortify', 'buildColony']);
       const choose = (id: string) => {
         const ids = menu.enabled();
         let state = createScanner(mode, ids.length);
@@ -123,9 +125,11 @@ describe('switch unit orders', () => {
         throw new Error('Order not reachable: ' + id);
       };
       choose('order-fortify');
-      expect(menu.issued).toEqual([]);
-      choose('confirm-fortify');
       expect(menu.issued).toEqual([{ k: 'fortify' }]);
+      choose('order-buildColony');
+      expect(menu.issued).toHaveLength(1);
+      choose('confirm-buildColony');
+      expect(menu.issued).toEqual([{ k: 'fortify' }, { k: 'buildColony' }]);
     }
   });
 

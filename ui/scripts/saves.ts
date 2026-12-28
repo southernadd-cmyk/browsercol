@@ -414,6 +414,7 @@ async function run(page: Page, url: string, shot: () => Promise<unknown>, browse
     }
     throw new Error(`switch scan missed ${id}`);
   };
+  await scanTo('menu');
   await scanTo('game');
   await scanTo('game-save');
   await page.waitForSelector('[data-switch-game-page=saved]', { timeout: 60000, label: 'the switch menu says saved' });
@@ -427,6 +428,7 @@ async function run(page: Page, url: string, shot: () => Promise<unknown>, browse
   await manual();
   if ((await view()).turn !== next.turn) throw new Error(`Continue came back at turn ${(await view()).turn}`);
   // Saved twice before leaving and once after coming back, all in one turn: one save, and it is the last.
+  await scanTo('menu');
   await scanTo('game');
   await scanTo('game-save');
   await page.waitForSelector('[data-switch-game-page=saved]', { timeout: 60000, label: 'the switch menu says saved' });

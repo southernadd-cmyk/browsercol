@@ -67,6 +67,7 @@ export async function switchPlayer(page: Page, url: string, preset: string) {
       await pick(choices.includes(go) ? go : diagonal ? 'move-diagonal' : 'unit-back');
     } else if (go && choices.includes('move-unit')) await pick('move-unit');
     else if (choices.includes('next')) await pick('next');
+    else if (choices.includes('menu')) await pick('menu');
     await page.waitForTimeout(300);
   };
   return { read, pick, approach };

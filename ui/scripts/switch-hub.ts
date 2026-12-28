@@ -88,7 +88,7 @@ export async function switchHub(page: Page, url: string): Promise<string> {
   };
   /** Wait for the first map, answering what the game says as it starts. */
   const begun = (frame: Frame) =>
-    frame.waitForSelector('[data-switch-action=game]:not(:disabled)', { timeout: 300000 });
+    frame.waitForSelector('[data-switch-action=menu]:not(:disabled)', { timeout: 300000 });
 
   // What the game keeps outside the hub: there before, and untouched after.
   await page.goto(hub);
@@ -115,6 +115,7 @@ export async function switchHub(page: Page, url: string): Promise<string> {
   // One player plays, saves and leaves.
   let game = await launch(A, 'skipstart');
   await begun(game);
+  await pick(game, 'menu');
   await pick(game, 'game');
   await pick(game, 'game-save');
   await game.waitForSelector('[data-switch-game-page=saved]', { timeout: 60000 });
@@ -130,6 +131,7 @@ export async function switchHub(page: Page, url: string): Promise<string> {
   await left(await leave(game));
   game = await launch(B, 'skipstart');
   await begun(game);
+  await pick(game, 'menu');
   await pick(game, 'next');
   await left(await leave(game));
   if (!(await saves(database(B)))?.length) throw new Error('the second player left with no save');

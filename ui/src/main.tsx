@@ -173,6 +173,7 @@ import {
   type LeavePage,
 } from './switch-saves';
 import { tradeMenu } from './switch-trade';
+import { menuActions as turnMenu, turnActions } from './switch-turn';
 import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
 import { orderActions, orderPrompt, type OrdersPage } from './switch-orders';
@@ -945,10 +946,14 @@ type UnitPage =
   | OrdersPage
   | { kind: 'move' | 'diagonal'; unit: string; origin: Tile }
   | { kind: 'tile' }
+  | { kind: 'menu' }
   | { kind: 'select'; menu: MenuData | null; page: number }
   | { kind: 'route'; unit: string; path: PathStep[] | null };
 let unitPage: UnitPage | null = null;
 let switchBusy = false;
+/** The last move made by switch, to keep going; and the last place a unit was sent, to send another. */
+let lastMove: { unit: string; direction: Direction } | null = null;
+let lastPlace: Tile | null = null;
 // A founding order can ask several questions before the final map arrives.
 let switchFounding = false;
 let switchOrderSerial = 0;
@@ -1303,6 +1308,19 @@ function switchOrder(run: () => void, unit?: string, founding = false) {
     throw e;
   }
 }
+/** The last move once more, while the unit that made it is still the active one and can go on. */
+function moveAgain(): SwitchContext['actions'][number] | null {
+  const active = view.active;
+  if (!lastMove || !lastMap || !active?.tile || active.unit !== lastMove.unit) return null;
+  if (!canStep(activeUnitFacts(view), active.tile)) return null;
+  const { unit, direction } = lastMove;
+  const from = active.tile;
+  const step = movementActions(lastMap, from, direction.length === 2, (d) => {
+    if (view.active?.unit !== unit || !samePosition(view.active.tile, from)) return;
+    switchOrder(() => runCommand({ k: 'move', direction: d }), unit);
+  }).find((a) => a.id === `move-${direction}`);
+  return step?.enabled ? step : null;
+}
 function visibleUnitMenu(tile: Tile) {
   if (!lastMap || lastMap.seen[tile[1] * lastMap.w + tile[0]] !== '1' || !menuClient) return null;
   return parseMenu(menuClient.tileMenu(...tile));
@@ -1352,6 +1370,7 @@ function unitPageActions(): SwitchContext['actions'] {
         !canStep(activeUnitFacts(view), view.active.tile)
       )
         return;
+      lastMove = { unit: page.unit, direction };
       switchOrder(() => runCommand({ k: 'move', direction }), page.unit);
     };
     const directions = movementActions(m, page.origin, page.kind === 'diagonal', move);
@@ -1362,6 +1381,34 @@ function unitPageActions(): SwitchContext['actions'] {
           back(() => setUnitPage(null)),
         ]
       : [...directions, back(() => setUnitPage({ ...page, kind: 'move' }))];
+  }
+  if (page.kind === 'menu') {
+    const close = (then: () => void) => () => {
+      setUnitPage(null);
+      then();
+    };
+    const place = lastPlace;
+    return turnMenu(
+      {
+        unit: !!active,
+        europe: hasEurope(),
+        lastPlace: !!place && !!active?.tile && !samePosition(active.tile, place),
+      },
+      {
+        back: () => setUnitPage(null),
+        next: () => switchOrder(() => runCommand({ k: 'nextUnit' }), active?.unit),
+        centre: close(() => menuActions().centreOnUnit()),
+        // Through the route's own page, which says how far it is, or that there is no way there.
+        lastPlace: () => {
+          if (!place || !active || !lastMap) return;
+          setMapBrowse({ ...initialBrowse(lastMap, view), tile: place });
+          planSwitchRoute(active.unit, place);
+        },
+        map: () => setMapBrowse(initialBrowse(m, view)),
+        europe: close(() => runCommand({ k: 'showEurope' })),
+        game: close(() => setGamePage({ status: 'ready' })),
+      },
+    );
   }
   const tile = mapBrowse?.tile;
   if (!tile) return [back(() => setUnitPage(null))];
@@ -1413,6 +1460,7 @@ function unitPageActions(): SwitchContext['actions'] {
               return;
             }
             if (routeArrival(fresh, tile) === null) return;
+            lastPlace = tile;
             switchOrder(() => gotoClient?.goToUnit(page.unit, ...tile), page.unit);
           },
           routeArrival(page.path, tile) !== null,
@@ -1453,6 +1501,7 @@ function switchContext(): SwitchContext {
   const active = view.active;
   const unit = activeUnitFacts(view);
   const key = [lastTurn?.turn, ourTurn, active?.unit, active?.tile, unit?.moves];
+  const again = moveAgain();
   if (unitPage && lastMap)
     return {
       key: JSON.stringify([...key, unitPage, mapBrowse]),
@@ -1489,52 +1538,34 @@ function switchContext(): SwitchContext {
     key: JSON.stringify(key),
     blocked,
     busy: switchBusy,
-    actions: [
+    actions: turnActions(
       {
-        id: 'next',
-        label: 'Next unit',
-        enabled: ourTurn && !!active,
-        run: () => switchOrder(() => runCommand({ k: 'nextUnit' }), active?.unit),
+        ourTurn,
+        unit: !!active,
+        placed: !!active?.tile,
+        canMove: canStep(unit, active?.tile),
+        canSkip: !!active?.tile && (side.orders?.includes('skip') ?? false),
+        again: again?.label ?? null,
       },
-      { id: 'centre', label: 'Centre on unit', enabled: !!active, run: () => menuActions().centreOnUnit() },
       {
-        id: 'move-unit',
-        label: 'Move unit',
-        enabled: ourTurn && canStep(unit, active?.tile),
-        run: () => {
+        again: () => again?.run(),
+        move: () => {
           if (active?.tile) setUnitPage({ kind: 'move', unit: active.unit, origin: active.tile });
         },
-      },
-      {
-        id: 'unit-orders',
-        label: 'Unit orders',
-        enabled: ourTurn && !!active?.tile,
-        run: () => {
+        skip: () => switchOrder(() => runCommand({ k: 'skip' }), active?.unit),
+        // The game's own list of places: our colonies and Europe, then on request everyone's.
+        goTo: () => runCommand({ k: 'selectDestination' }),
+        orders: () => {
           if (active?.tile) setUnitPage({ kind: 'orders', unit: active.unit, origin: active.tile, group: 'unit' });
         },
+        // With units waiting the game asks first, and saying no changes nothing to wait for.
+        end: () =>
+          isIdle(noUnitHeard, lastTurn)
+            ? switchOrder(() => runCommand({ k: 'endTurn' }))
+            : runCommand({ k: 'endTurn' }),
+        menu: () => setUnitPage({ kind: 'menu' }),
       },
-      {
-        id: 'map',
-        label: 'Explore map',
-        enabled: lastMap !== null && ourTurn,
-        run: () => {
-          if (lastMap) setMapBrowse(initialBrowse(lastMap, view));
-        },
-      },
-      {
-        id: 'europe',
-        label: 'Europe and trade',
-        enabled: ourTurn && hasEurope(),
-        run: () => runCommand({ k: 'showEurope' }),
-      },
-      {
-        id: 'end',
-        label: 'End turn (all units done)',
-        enabled: ourTurn && isIdle(noUnitHeard, lastTurn),
-        run: () => switchOrder(() => runCommand({ k: 'endTurn' })),
-      },
-      { id: 'game', label: 'Game menu', enabled: ourTurn, run: () => setGamePage({ status: 'ready' }) },
-    ],
+    ),
   };
 }
 function renderSide() {
@@ -1782,9 +1813,11 @@ function renderSide() {
                         ? routeArrival(unitPage.path, mapBrowse.tile) === null
                           ? 'No route to this tile.'
                           : `Route preview · ${routeArrival(unitPage.path, mapBrowse.tile) === 0 ? 'This turn' : `Estimated ${routeArrival(unitPage.path, mapBrowse.tile)} turns`}`
-                        : unitPage.kind === 'tile'
-                          ? 'Choose a unit or plan a route.'
-                          : 'Choose movement direction.'}
+                        : unitPage.kind === 'menu'
+                          ? 'Units, map, Europe and your game.'
+                          : unitPage.kind === 'tile'
+                            ? 'Choose a unit or plan a route.'
+                            : 'Choose movement direction.'}
                   </div>
                 )}
                 {gamePage && (

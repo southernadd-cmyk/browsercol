@@ -1586,9 +1586,12 @@ async function play(page: Page, url: string) {
   await page.keyboard.press('Enter');
   await page.keyboard.press('Space');
   await page.keyboard.press('Space');
-  const centre = scanner.getByRole('button', { name: 'Centre on unit' });
-  if ((await centre.getAttribute('data-scan-highlight')) !== 'true')
+  const second = scanner.getByRole('button', { name: 'Skip this unit' });
+  if ((await second.getAttribute('data-scan-highlight')) !== 'true')
     throw new Error('scanner highlight did not advance');
+  // Round to neutral, where Select chooses nothing.
+  for (let i = 0; i < 20 && (await scanner.locator('[data-scan-highlight=true]').count()); i++)
+    await page.keyboard.press('Space');
   await page.keyboard.press('Enter');
   if ((await view()).turn !== m.turn || !same((await view()).active, m.active)) {
     throw new Error('scanner fired an underlying game shortcut');
@@ -1608,7 +1611,7 @@ async function play(page: Page, url: string) {
     throw new Error('switch scan missed ' + id);
   };
   await scanTo('unit-orders');
-  await scanTo('order-skip');
+  await scanTo('order-clearOrders');
   await page.keyboard.press('Enter');
   await scanTo('orders-back');
   await scanTo('orders-back');
@@ -2042,6 +2045,7 @@ async function play(page: Page, url: string) {
   await enableScanner();
   await page.waitForFunction(() => document.querySelector('[data-switch-mode="manual"]'));
   await page.evaluate(() => (window.__hold = 'europe'));
+  await scanTo('menu');
   await scanTo('europe');
   // No ship is in port yet. Prices still work; no trade may be submitted.
   await scanner.locator('[data-switch-action="trade-prices"]').waitFor({ label: 'switch market' });

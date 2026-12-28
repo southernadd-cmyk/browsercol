@@ -120,8 +120,9 @@ async function switchSetup(page: Page) {
 
 /** Navigate the actual map with switches, with no unit movement or engine selection. */
 async function switchMap(page: Page) {
-  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)', { timeout: 30000 });
+  await page.waitForSelector('[data-switch-action="menu"]:not(:disabled)', { timeout: 30000 });
   const active = await page.evaluate(() => window.fcView?.()?.active);
+  await chooseSwitch(page, 'menu');
   await chooseSwitch(page, 'map');
   await page.waitForSelector('[data-switch-map-page="map"]');
   const original = await page.locator('[data-switch-map-tile]').getAttribute('data-switch-map-tile');
@@ -154,7 +155,7 @@ async function switchMap(page: Page) {
   await chooseSwitch(page, 'map-back');
   await page.waitForSelector('[data-switch-map-page="map"]');
   await chooseSwitch(page, 'map-back');
-  await page.waitForSelector('[data-switch-action="map"]');
+  await page.waitForSelector('[data-switch-action="menu"]');
   const after = await page.evaluate(() => window.fcView?.());
   if (after?.inspection || JSON.stringify(after?.active) !== JSON.stringify(active))
     throw new Error('inspection changed active unit');
@@ -164,6 +165,7 @@ async function switchMap(page: Page) {
 async function switchUnits(page: Page) {
   const choose = (id: string) => chooseSwitch(page, id);
   const selectHere = async () => {
+    await choose('menu');
     await choose('map');
     await page.waitForSelector('[data-switch-map-page="map"]');
     await choose('tile-units');
@@ -182,7 +184,7 @@ async function switchUnits(page: Page) {
   if (!carrier || !other) throw new Error('Opening ship stack has no other selectable unit');
   await choose(other.id);
   await page.waitForSelector(`[data-switch-active-unit="${other.id.slice('select:'.length)}"]`);
-  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)');
+  await page.waitForSelector('[data-switch-action="menu"]:not(:disabled)');
   if (other.id !== carrier.id) {
     await selectHere();
     await choose(carrier.id);
@@ -216,9 +218,10 @@ async function switchUnits(page: Page) {
     { unit: ship.unit, tile: ship.tile },
     { timeout: 30000 },
   );
-  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)');
+  await page.waitForSelector('[data-switch-action="menu"]:not(:disabled)');
   const opposite: Record<string, string> = { N: 'S', S: 'N', E: 'W', W: 'E', NE: 'SW', SW: 'NE', NW: 'SE', SE: 'NW' };
   const back = opposite[direction.slice('move-'.length)]!;
+  await choose('menu');
   await choose('map');
   await page.waitForSelector('[data-switch-map-page="map"]');
   await choose('nearby');
@@ -259,7 +262,7 @@ async function switchUnits(page: Page) {
     { unit: ship.unit, tile: ship.tile },
     { timeout: 30000 },
   );
-  await page.waitForSelector('[data-switch-action="map"]:not(:disabled)');
+  await page.waitForSelector('[data-switch-action="menu"]:not(:disabled)');
 }
 
 let failed = false;

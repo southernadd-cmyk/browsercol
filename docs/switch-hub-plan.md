@@ -146,3 +146,11 @@ own reloads keep the player. Both sides close the database when the Hub clears t
 player but was not opened by the Hub keeps nothing and says so.
 The Hub sends a player only to games whose manifest has `profileSaves: 1`, under the game id `browsercol`: both belong
 to the Hub registration (BC18). Until then every Hub player shares the ordinary saves.
+
+## BC05b and BC06b — Faster turns
+The first page of a turn has what the active unit most likely does next: Move, Skip this unit, Go to, More orders and
+End turn. Next unit, the map, Europe, centring and the Game menu are behind Menu. After a move, Keep going comes first
+and repeats it while the same unit can go on. Skip, fortify and stand guard go at once, as they do no harm; clearing
+orders, work on a tile and founding a colony are still confirmed. Go to is the game's own list of places. Menu also
+offers the last place a unit was sent by the map, through the route preview. End turn is always there: with units
+waiting the game says how many and asks once.

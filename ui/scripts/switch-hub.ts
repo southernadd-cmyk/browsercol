@@ -21,7 +21,12 @@ const HUB = `<!doctype html><title>Hub</title><script>
 
 export async function switchHub(page: Page, url: string): Promise<string> {
   const hub = new URL('/switch/', url).href;
-  await page.route(hub, (route) => route.fulfill({ contentType: 'text/html', body: HUB }));
+  // By its path: common.ts adds Firefox's renderer to every address opened, and the frame's needs it too.
+  await page.route(
+    (to) => to.pathname === '/switch/',
+    (route) => route.fulfill({ contentType: 'text/html', body: HUB }),
+  );
+  const renderer = page.context().browser()?.browserType().name() === 'firefox' ? '&renderer=canvas2d' : '';
 
   /** The names of the saves in a database, or null when there is no such database. */
   const saves = (name: string) =>
@@ -50,7 +55,7 @@ export async function switchHub(page: Page, url: string): Promise<string> {
       frame.src = src;
       frame.onload = () => frame.contentWindow!.focus();
       document.body.append(frame);
-    }, `${url}?${query}&hubProfile=${id}`);
+    }, `${url}?${query}&hubProfile=${id}${renderer}`);
     const frame = await (await page.locator('iframe').elementHandle())?.contentFrame();
     if (!frame) throw new Error('the hub has no game frame');
     await frame.waitForSelector('[data-switch-action=exit]:not(:disabled)', { timeout: 300000 });

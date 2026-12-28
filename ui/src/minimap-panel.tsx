@@ -15,6 +15,7 @@ import {
 import { useCompact } from './compact';
 import { Tip } from './controls';
 import { cssUrl, type Art } from './frame';
+import { playerSettings } from './hub-profile';
 import {
   BACKGROUNDS,
   css,
@@ -66,7 +67,7 @@ const SHOWN_KEY = 'browsercol.minimap-shown';
 export function useMinimapShown(): [boolean, (shown: boolean) => void] {
   const [shown, set] = useState(() => {
     try {
-      return localStorage.getItem(SHOWN_KEY) === '1';
+      return playerSettings().getItem(SHOWN_KEY) === '1';
     } catch {
       return false;
     }
@@ -76,7 +77,7 @@ export function useMinimapShown(): [boolean, (shown: boolean) => void] {
     (next) => {
       set(next);
       try {
-        localStorage.setItem(SHOWN_KEY, next ? '1' : '0');
+        playerSettings().setItem(SHOWN_KEY, next ? '1' : '0');
       } catch {
         // No storage: it is for this visit only.
       }

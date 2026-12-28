@@ -22,6 +22,8 @@ import {
   dropReplacedSwitchSaves,
   playthroughOf,
   newestFirst,
+  idbSaveStore,
+  NOT_KEPT,
   newSave,
   saveFailedTitle,
   type SavedInfo,
@@ -29,6 +31,31 @@ import {
 } from './saves';
 
 const info: SavedInfo = { turn: 12, year: 1503, nation: 'Dutch', owner: 'Ana' };
+
+describe('the saves in IndexedDB', () => {
+  it('opens the player’s own database, and lets the hub delete it', async () => {
+    const db = { onversionchange: null as (() => void) | null, close: vi.fn(), transaction: () => ({}) };
+    const open = vi.fn((_name: string, _version: number) => {
+      const r = { result: db, onsuccess: () => {} };
+      queueMicrotask(() => r.onsuccess());
+      return r;
+    });
+    await idbSaveStore('mine', { open } as unknown as IDBFactory)
+      .list()
+      .catch(() => {});
+    expect(open).toHaveBeenCalledExactlyOnceWith('mine', 1);
+    db.onversionchange!();
+    expect(db.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps nothing without a name, and says why', async () => {
+    const open = vi.fn();
+    const store = idbSaveStore(null, { open } as unknown as IDBFactory);
+    await expect(store.put(newSave(info, 'a', 1), new Uint8Array([1]))).rejects.toThrow(NOT_KEPT);
+    await expect(store.list()).rejects.toThrow(NOT_KEPT);
+    expect(open).not.toHaveBeenCalled();
+  });
+});
 
 describe('the save list', () => {
   it('names a save after the nation and turn, unless the player names it', () => {

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { leaveForHub } from './hub-profile';
 import { hubParent, initialSwitchPreferences, subscribeSwitchPreferences } from './switch-preferences';
 import { speakSwitchLabel } from './switch-speech';
 import { attachSwitchInput } from './switchInput';
@@ -32,6 +33,8 @@ type Props = {
   context: SwitchContext;
   readContext: () => SwitchContext;
   close: () => void;
+  /** Leaving for the hub, which takes the place of `close` there: what is asked first, and what to do then. */
+  leave?: { prompt: string; run: () => void };
   access?: SwitchAccess;
   children?: ReactNode;
 };
@@ -41,7 +44,30 @@ function signature(context: SwitchContext) {
   return JSON.stringify([context.key, context.blocked, !!context.busy, context.actions.map((a) => [a.id, a.enabled])]);
 }
 
-export function SwitchPanel({ context, readContext, close, access, children }: Props) {
+const LEAVE = { prompt: 'Leave the game and go back to the hub?', run: () => void leaveForHub() };
+
+export function SwitchPanel(props: Props) {
+  const { close, leave = LEAVE, access, children } = props;
+  const [leaving, setLeaving] = useState(false);
+  const asking: SwitchContext = {
+    key: 'leave-for-hub',
+    blocked: false,
+    prompt: leave.prompt,
+    actions: [
+      { id: 'leave-back', label: 'Back', enabled: true, run: () => setLeaving(false) },
+      {
+        id: 'leave-confirm',
+        label: 'Exit to hub',
+        enabled: true,
+        run: () => {
+          setLeaving(false);
+          leave.run();
+        },
+      },
+    ],
+  };
+  const context = leaving ? asking : props.context;
+  const readContext = leaving ? () => asking : props.readContext;
   const [prefs, setPrefs] = useState(() => initialSwitchPreferences());
   const [localMode, setMode] = useState<ScanMode>('auto');
   const hosted = hubParent() !== null;
@@ -50,17 +76,19 @@ export function SwitchPanel({ context, readContext, close, access, children }: P
   const key = signature(context);
   const choices = [
     ...context.actions,
-    ...(hosted
+    ...(leaving
       ? []
-      : [
-          {
-            id: 'mode',
-            label: mode === 'auto' ? 'Use two switches' : 'Use one switch',
-            enabled: true,
-            run: () => (access?.setMode ?? setMode)(mode === 'auto' ? 'manual' : 'auto'),
-          },
-        ]),
-    { id: 'exit', label: 'Switch controls off', enabled: true, run: close },
+      : hosted
+        ? [{ id: 'exit', label: 'Exit to hub', enabled: true, run: () => setLeaving(true) }]
+        : [
+            {
+              id: 'mode',
+              label: mode === 'auto' ? 'Use two switches' : 'Use one switch',
+              enabled: true,
+              run: () => (access?.setMode ?? setMode)(mode === 'auto' ? 'manual' : 'auto'),
+            },
+            { id: 'exit', label: 'Switch controls off', enabled: true, run: close },
+          ]),
   ];
   const enabled = context.blocked || context.busy ? [] : choices.filter((a) => a.enabled);
   const current = useRef({ key, enabled, readContext, mode });

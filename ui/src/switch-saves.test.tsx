@@ -3,7 +3,16 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { SaveMeta } from './saves';
 import type { SwitchAccess } from './switch-panel';
-import { carrySwitchMode, gameActions, gamePrompt, loadActions, saveLabel, takeSwitchMode } from './switch-saves';
+import {
+  carrySwitchMode,
+  gameActions,
+  gamePrompt,
+  leaveActions,
+  leavePrompt,
+  loadActions,
+  saveLabel,
+  takeSwitchMode,
+} from './switch-saves';
 import { TitleScreen } from './title-screen';
 
 afterEach(cleanup);
@@ -113,5 +122,18 @@ describe('switch controls across a page load', () => {
     const store = { getItem: blocked, setItem: blocked, removeItem: blocked };
     expect(() => carrySwitchMode('auto', store)).not.toThrow();
     expect(takeSwitchMode(store)).toBeNull();
+  });
+});
+
+describe('leaving for the hub', () => {
+  it('never traps the player, whatever becomes of the save', () => {
+    const run = { stay: vi.fn(), save: vi.fn(), leave: vi.fn() };
+    const ids = (status: 'saving' | 'failed' | 'waiting') => leaveActions({ status }, run).map((a) => a.id);
+    expect(ids('saving')).toEqual(['leave-stay', 'leave-now']);
+    expect(ids('failed')).toEqual(['leave-stay', 'leave-save', 'leave-now']);
+    expect(ids('waiting')).toEqual(ids('failed'));
+    expect(leavePrompt({ status: 'failed' })).toContain('could not be saved');
+    for (const a of leaveActions({ status: 'failed' }, run)) a.run();
+    for (const f of Object.values(run)) expect(f).toHaveBeenCalledTimes(1);
   });
 });

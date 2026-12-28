@@ -19,12 +19,15 @@ describe('leaveGuard', () => {
   it('asks once the game has changed, until a save of it is stored', () => {
     const win = new EventTarget();
     const g = leaveGuard(win);
+    expect(g.unsaved()).toBe(false);
     g.changed();
     expect(asks(win)).toBe(true);
     g.saving();
     expect(asks(win)).toBe(true);
+    expect(g.unsaved()).toBe(true);
     g.saved();
     expect(asks(win)).toBe(false);
+    expect(g.unsaved()).toBe(false);
   });
 
   it('keeps asking about a change made while the save was on its way', () => {

@@ -4,6 +4,7 @@
 // localStorage.
 import { OPTION_MS } from './motion';
 import { AUTOMATIC, LANGUAGE_OPTION } from './language';
+import { playerSettings } from './hub-profile';
 import type { MinimapOptions } from './minimap';
 import type { AutosaveOptions } from './saves';
 import type { OptionGroup, OptionNode } from './options';
@@ -504,7 +505,7 @@ export function parsePrefs(text: string | null): Prefs {
 
 export function loadPrefs(): Prefs {
   try {
-    return parsePrefs(localStorage.getItem(KEY));
+    return parsePrefs(playerSettings().getItem(KEY));
   } catch {
     return { ...DEFAULTS };
   }
@@ -512,7 +513,7 @@ export function loadPrefs(): Prefs {
 
 export function savePrefs(p: Prefs): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p));
+    playerSettings().setItem(KEY, JSON.stringify(p));
   } catch {
     // Storage may be blocked; the preferences then last until the page closes.
   }

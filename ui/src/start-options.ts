@@ -2,6 +2,7 @@
 // saves the game and map generator options the player OK'd as the defaults of later new games (not the
 // difficulty level's), and DifficultyDialog saves and loads a level as a file.
 
+import { playerSettings } from './hub-profile';
 import { leaves, sameValue, type OptionGroup, type OptionNode, type OptionValue, type UnitEntry } from './options';
 
 type Leaf = Exclude<OptionNode, { kind: 'group' }>;
@@ -61,7 +62,7 @@ export type DefaultsKind = 'game' | 'map';
 export function loadDefaults(kind: DefaultsKind, group: OptionGroup | null): Record<string, OptionValue> {
   if (!group) return {};
   try {
-    return validEdits(group, JSON.parse(localStorage.getItem(KEY + kind) ?? 'null'));
+    return validEdits(group, JSON.parse(playerSettings().getItem(KEY + kind) ?? 'null'));
   } catch {
     return {};
   }
@@ -70,8 +71,8 @@ export function loadDefaults(kind: DefaultsKind, group: OptionGroup | null): Rec
 /** Keep the options the player OK'd as the defaults of later games. */
 export function saveDefaults(kind: DefaultsKind, edits: Record<string, OptionValue>): void {
   try {
-    if (Object.keys(edits).length === 0) localStorage.removeItem(KEY + kind);
-    else localStorage.setItem(KEY + kind, JSON.stringify(edits));
+    if (Object.keys(edits).length === 0) playerSettings().removeItem(KEY + kind);
+    else playerSettings().setItem(KEY + kind, JSON.stringify(edits));
   } catch {
     // No storage: the options last for this game only.
   }

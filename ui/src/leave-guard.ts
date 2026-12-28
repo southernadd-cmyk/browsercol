@@ -9,6 +9,8 @@ export interface LeaveGuard {
   saving: () => void;
   /** That save has been stored: the game is as saved unless it changed after it was asked for. */
   saved: () => void;
+  /** Whether there is play that no save holds. */
+  unsaved: () => boolean;
   /** The page is about to leave on purpose: no question. */
   leaving: () => void;
 }
@@ -29,6 +31,7 @@ export function leaveGuard(win: EventTarget): LeaveGuard {
     changed: () => void revision++,
     saving: () => void (asked = revision),
     saved: () => void (clean = Math.max(clean, asked)),
+    unsaved: () => revision !== clean,
     leaving: () => void (leaving = true),
   };
 }

@@ -70,7 +70,6 @@ export function newSave(
 /** Newest first; saves made in the same millisecond, the later id first. */
 export const newestFirst = (a: SaveMeta, b: SaveMeta): number => b.date - a.date || b.id - a.id;
 
-const DB_NAME = 'freecol-saves';
 const META = 'saves';
 const BLOBS = 'blobs';
 
@@ -90,17 +89,30 @@ function committed(tx: IDBTransaction): Promise<void> {
   });
 }
 
-/** The saves in IndexedDB, from a page or a Worker. */
-export function idbSaveStore(factory: IDBFactory = indexedDB): SaveStore {
+/** Why nothing is kept when the address names a player the hub did not send (hub-profile.ts). */
+export const NOT_KEPT =
+  'This player could not be found, so games are not kept. Open the game from the hub to keep them.';
+
+/**
+ * The saves in the IndexedDB database of this name (hub-profile.ts savesDatabase), from a page or a Worker. With no
+ * name there is nowhere to keep them, and every call rejects.
+ */
+export function idbSaveStore(name: string | null, factory: IDBFactory = indexedDB): SaveStore {
   let opened: Promise<IDBDatabase> | null = null;
   const open = () =>
     (opened ??= new Promise<IDBDatabase>((ok, fail) => {
-      const r = factory.open(DB_NAME, 1);
+      if (name === null) return fail(new Error(NOT_KEPT));
+      const r = factory.open(name, 1);
       r.onupgradeneeded = () => {
         r.result.createObjectStore(META, { keyPath: 'id', autoIncrement: true });
         r.result.createObjectStore(BLOBS);
       };
-      r.onsuccess = () => ok(r.result);
+      r.onsuccess = () => {
+        // The hub deletes the database when it clears the player, which waits for every open one to close. It is not
+        // opened again: that would bring back a store for a player who is gone.
+        r.result.onversionchange = () => r.result.close();
+        ok(r.result);
+      };
       r.onerror = () => fail(r.error ?? new Error('IndexedDB open failed'));
     }).catch((ex: unknown) => {
       opened = null; // try again next time

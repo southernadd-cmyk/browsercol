@@ -140,6 +140,7 @@ import {
   dropOutdatedAutosaves,
   dropTurnAutosaves,
   idbSaveStore,
+  NOT_KEPT,
   isAutosave,
   isTurnAutosave,
   keepSaves,
@@ -157,9 +158,20 @@ import { advisor } from './advisor';
 import { InfoPanel } from './info-panel';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
 import { hubParent } from './switch-preferences';
+import { keepProfile, leaveForHub, playerSettings, profileUnknown, savesDatabase } from './hub-profile';
+import { workerName } from './worker-name';
 import { canAnswer, colonyContext } from './switch-colony';
 import { questionMenu } from './switch-questions';
-import { carrySwitchMode, gameActions, gamePrompt, takeSwitchMode, type GamePage } from './switch-saves';
+import {
+  carrySwitchMode,
+  gameActions,
+  gamePrompt,
+  leaveActions,
+  leavePrompt,
+  takeSwitchMode,
+  type GamePage,
+  type LeavePage,
+} from './switch-saves';
 import { tradeMenu } from './switch-trade';
 import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
@@ -431,7 +443,7 @@ function showResourceKeys() {
     at: null,
   });
 }
-const store = idbSaveStore();
+const store = idbSaveStore(savesDatabase());
 /** Show the saves in the list; no storage (a private window, say) is an empty list. */
 function listSaves() {
   store
@@ -629,7 +641,7 @@ const leaveAsk = leaveGuard(window);
 function leavePage(search: string) {
   if (switchMode && !hubParent()) carrySwitchMode(standaloneScanMode);
   leaveAsk.leaving();
-  location.search = search;
+  location.search = keepProfile(search, location.search);
 }
 /** FreeCol's mainTitle: a new page shows the start screen, which offers to continue the last save. */
 function returnToMain() {
@@ -697,13 +709,13 @@ function showCompass(on: boolean) {
 // Where the player left each window, for FreeCol's remember panel positions option.
 const PLACES_KEY = 'freecol.panelPlaces';
 try {
-  framePlaces.places = JSON.parse(localStorage.getItem(PLACES_KEY) ?? '{}') as typeof framePlaces.places;
+  framePlaces.places = JSON.parse(playerSettings().getItem(PLACES_KEY) ?? '{}') as typeof framePlaces.places;
 } catch {
   // None kept.
 }
 framePlaces.saved = () => {
   try {
-    localStorage.setItem(PLACES_KEY, JSON.stringify(framePlaces.places));
+    playerSettings().setItem(PLACES_KEY, JSON.stringify(framePlaces.places));
   } catch {
     // They last until the page closes.
   }
@@ -790,7 +802,7 @@ const SIDE_PANEL_KEY = 'freecol.sidePanel';
 const SIDE_PANEL_AT_FIRST = import.meta.env.MODE !== 'release';
 let sidePanel = (() => {
   try {
-    const kept = localStorage.getItem(SIDE_PANEL_KEY);
+    const kept = playerSettings().getItem(SIDE_PANEL_KEY);
     return kept === null ? SIDE_PANEL_AT_FIRST : kept !== 'hidden';
   } catch {
     return SIDE_PANEL_AT_FIRST;
@@ -802,7 +814,7 @@ function toggleSidePanel() {
   sidePanel = !sidePanel;
   document.body.dataset.sidePanel = sidePanel ? 'shown' : 'hidden';
   try {
-    localStorage.setItem(SIDE_PANEL_KEY, sidePanel ? 'shown' : 'hidden');
+    playerSettings().setItem(SIDE_PANEL_KEY, sidePanel ? 'shown' : 'hidden');
   } catch {
     // The choice just is not kept.
   }
@@ -900,6 +912,33 @@ function switchSave(exit: boolean) {
   exitAfterSave = exit;
   gamePage = { status: 'saving' };
   saveGame('', true);
+}
+/** Leaving for the hub, once the player has said so and until the game is saved. */
+let leaving: LeavePage | null = null;
+function goToHub() {
+  leaving = null;
+  exitAfterSave = false;
+  autosaveSoon = () => {}; // the game is left as it is, saved or not, as the player chose
+  leaveAsk.leaving();
+  leaveForHub();
+  renderSide();
+}
+/** Leave for the hub, saving first what no save holds yet. */
+function saveAndLeave() {
+  if (!leaveAsk.unsaved()) return goToHub();
+  if (!lastTurn?.ourTurn) {
+    leaving = { status: 'waiting' };
+    return renderSide();
+  }
+  gamePage = null;
+  leaving = { status: 'saving' };
+  exitAfterSave = true;
+  saveGame('', true);
+}
+function stayInGame() {
+  leaving = null;
+  exitAfterSave = false;
+  renderSide();
 }
 let mapBrowse: MapBrowse | null = null;
 type UnitPage =
@@ -1384,6 +1423,14 @@ function unitPageActions(): SwitchContext['actions'] {
 }
 // Read the live engine/UI context at selection time, not just the last React render.
 function switchContext(): SwitchContext {
+  // Ahead of any question the game has open: it waits until the player stays.
+  if (leaving)
+    return {
+      key: JSON.stringify(['leaving', leaving]),
+      blocked: false,
+      prompt: leavePrompt(leaving),
+      actions: leaveActions(leaving, { stay: stayInGame, save: saveAndLeave, leave: goToHub }),
+    };
   const dialog = dialogQueue.current();
   const covered = otherPanelShowing() || popup !== null || (gotoPicker?.choosing() ?? false);
   if (dialog && !covered) {
@@ -1707,6 +1754,10 @@ function renderSide() {
                 access={switchAccess(renderSide)}
                 readContext={switchContext}
                 close={disableSwitchMode}
+                leave={{
+                  prompt: 'Leave the game and go back to the hub? Your game is saved first.',
+                  run: saveAndLeave,
+                }}
               >
                 {activeUnitFacts(view) && (
                   <div data-switch-active-unit={view.active?.unit} aria-live="polite">
@@ -2535,7 +2586,7 @@ async function run() {
   }
   // A save the address names that the store no longer has (a loaded autosave is replaced by the next one, so
   // a reload names one that is gone, #394): the start screen, with its saves, says so instead of a failed game.
-  let missingNote = '';
+  let missingNote = profileUnknown ? NOT_KEPT : '';
   if (loadId !== undefined && !resumed) {
     const note = await missingSaveNote(store, loadId);
     if (note !== null) {
@@ -2567,7 +2618,7 @@ async function run() {
   // game will use (clientModule loads it once). The loading screen counts a part that finished early as done.
   const worker = new Worker(new URL('./worker.ts', import.meta.url), {
     type: 'module',
-    name: timingOn ? 'timing' : '',
+    name: workerName({ timing: timingOn, saves: savesDatabase() }),
   });
   // An error the Worker does not catch, such as a trap in the server Engine, stops the game's server.
   askWorkerLog = () => worker.postMessage({ k: 'log' } satisfies ToWorker);
@@ -2663,7 +2714,7 @@ async function run() {
               })
               .finally(listSaves);
           }
-          if (exitAfterSave && !saveFile && !quiet) return returnToMain();
+          if (exitAfterSave && !saveFile && !quiet) return leaving ? goToHub() : returnToMain();
           if (isAutosave(meta)) {
             // A loaded game has its own autosave now, which drops the save it loaded if that was an autosave: the
             // address resumes the autosave rather than name that save, so a reload goes on with this game (#394).
@@ -2689,6 +2740,7 @@ async function run() {
         case 'saveFailed':
           exitAfterSave = false; // a game that did not save is not left
           if (gamePage?.status === 'saving') gamePage = { status: 'failed' };
+          if (leaving) leaving = { status: 'failed' };
           saveFile = null;
           side.saveNote = `Save failed: ${detail}`;
           // On the banner, once until a save works again: autosaves fail too, and would raise it each time.

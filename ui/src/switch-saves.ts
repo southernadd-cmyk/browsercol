@@ -63,6 +63,32 @@ export function loadActions(
 /** The Game menu during play, and how the save asked for from it went. */
 export type GamePage = { status: 'ready' | 'saving' | 'saved' | 'failed' };
 
+/** Leaving for the hub with play that no save holds: it is saved first. The game saves only on the player's turn. */
+export type LeavePage = { status: 'saving' | 'failed' | 'waiting' };
+
+export function leavePrompt(page: LeavePage): string {
+  switch (page.status) {
+    case 'saving':
+      return 'Saving your game, then going back to the hub.';
+    case 'failed':
+      return 'Your game could not be saved.';
+    case 'waiting':
+      return 'Your game can be saved when it is your turn again.';
+  }
+}
+
+/** Leaving without saving is always there, so that a save that never ends cannot trap the player. */
+export function leaveActions(
+  page: LeavePage,
+  run: { stay: () => void; save: () => void; leave: () => void },
+): SwitchAction[] {
+  return [
+    { id: 'leave-stay', label: 'Keep playing', enabled: true, run: run.stay },
+    ...(page.status === 'saving' ? [] : [{ id: 'leave-save', label: 'Save and leave', enabled: true, run: run.save }]),
+    { id: 'leave-now', label: 'Leave without saving', enabled: true, run: run.leave },
+  ];
+}
+
 export function gamePrompt(page: GamePage): string {
   switch (page.status) {
     case 'ready':

@@ -208,7 +208,7 @@ describe('the hosted switch panel', () => {
       next();
       expect(speak).toHaveBeenLastCalledWith(window, 'Next unit', expect.any(Function));
       next();
-      expect(screen.getByRole('button', { name: 'Switch controls off' }).dataset.scanHighlight).toBe('true');
+      expect(screen.getByRole('button', { name: 'Exit to hub' }).dataset.scanHighlight).toBe('true');
       next();
       next();
       press('Enter');
@@ -216,6 +216,68 @@ describe('the hosted switch panel', () => {
       unmount();
     } finally {
       Object.defineProperty(window, 'parent', original);
+    }
+  });
+
+  it('asks once before leaving for the hub, with the way back first', () => {
+    vi.useFakeTimers();
+    const original = Object.getOwnPropertyDescriptor(window, 'parent')!;
+    const hub = {
+      location: window.location,
+      postMessage: vi.fn(),
+      NarbeScanManager: { getSettings: () => ({ autoScan: false }) },
+      NarbeVoiceManager: { getSettings: () => ({ ttsEnabled: false }) },
+    };
+    const path = window.location.pathname;
+    window.history.replaceState(null, '', '/switch/');
+    Object.defineProperty(window, 'parent', { configurable: true, value: hub });
+    try {
+      const run = vi.fn();
+      const leave = vi.fn();
+      const close = vi.fn();
+      const context = {
+        key: 'map',
+        blocked: false,
+        actions: [{ id: 'next', label: 'Next unit', enabled: true, run }],
+      };
+      const panel = (more: { leave?: { prompt: string; run: () => void } }) => (
+        <SwitchPanel context={context} readContext={() => context} close={close} {...more} />
+      );
+      const { rerender } = render(panel({ leave: { prompt: 'Leave? Saved first.', run: leave } }));
+      const names = () => screen.getAllByRole('button').map((b) => b.textContent);
+      const pick = (name: string) => {
+        for (let i = 0; i < 4; i++) {
+          // The hub's filter drops a press within 50 ms of the last.
+          act(() => {
+            vi.advanceTimersByTime(100);
+          });
+          press('Space');
+          if (screen.getByRole('button', { name }).dataset.scanHighlight === 'true') return press('Enter');
+        }
+        throw new Error('missed ' + name);
+      };
+      expect(names()).toEqual(['Next unit', 'Exit to hub']);
+      pick('Exit to hub');
+      expect(screen.getByRole('alert').textContent).toBe('Leave? Saved first.');
+      expect(names()).toEqual(['Back', 'Exit to hub']);
+      // Neutral at first: a late press leaves nothing.
+      press('Enter');
+      expect(leave).not.toHaveBeenCalled();
+      pick('Back');
+      expect(names()).toEqual(['Next unit', 'Exit to hub']);
+      pick('Exit to hub');
+      pick('Exit to hub');
+      expect(leave).toHaveBeenCalledTimes(1);
+      hub.postMessage.mockClear();
+      rerender(panel({}));
+      pick('Exit to hub');
+      pick('Exit to hub');
+      expect(hub.postMessage).toHaveBeenCalledExactlyOnceWith({ action: 'focusBackButton' }, window.location.origin);
+      expect(run).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'parent', original);
+      window.history.replaceState(null, '', path);
     }
   });
 });

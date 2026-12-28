@@ -115,8 +115,8 @@ are listed newest first, four at a time. During play, Game menu saves to the bro
 saves and returns to the title. It says when the game is saved. If saving fails the player stays in the game and
 can choose to leave without saving. Loading a game or returning to the title is a new page: outside the Hub the
 switch controls and scan mode now carry over to it. The Loading Save game window is skipped in switch mode, as it
-has one choice. Deleting, renaming, importing and exporting saves use the ordinary menus. Saves are still shared
-by everyone using the browser: separate saves for each Hub player are BC14b.
+has one choice. Deleting, renaming, importing and exporting saves use the ordinary menus. Separate saves for each
+Hub player came with BC14b.
 A switch save replaces the switch save made earlier in the same turn of the same playthrough, once the new one is
 stored. Each save records its playthrough, so another game of the same nation and turn is never replaced; going
 back to an earlier turn starts a new playthrough. Autosaves, renamed saves and saves from the ordinary menus stay.
@@ -134,3 +134,15 @@ An offer can be changed before it is answered, and our scouts can make one: what
 and taking something out, one item at a time. The whole treaty is read through before it is sent, and going back to
 their offer leaves it as it was. A first meeting keeps its peace. Gold is offered in round amounts, or all of a
 treasury that is known. What can be added, and what cannot be sent, are the ordinary dialog's own rules.
+
+## BC14b — Exit to hub and separate saves
+Inside the Hub, Exit to hub takes the place of Switch controls off on every switch page, and of Quit on the title. It
+asks once, with Back first. Play that no save holds is saved before the game closes; if it cannot be saved, or it is
+not the player's turn, the player can stay, try again or leave without saving. Outside the Hub nothing changes.
+The Hub names its player in the address (hubProfile). Saves then live in that player's own database,
+`switch-hub-save-v1:<player>:browsercol:files`, which the page and its Worker both open, and settings, start options
+and window places under the same prefix. There is no fallback to the shared ones, which stay as they were. The game's
+own reloads keep the player. Both sides close the database when the Hub clears the player. An address that names a
+player but was not opened by the Hub keeps nothing and says so.
+The Hub sends a player only to games whose manifest has `profileSaves: 1`, under the game id `browsercol`: both belong
+to the Hub registration (BC18). Until then every Hub player shares the ordinary saves.

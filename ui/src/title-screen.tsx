@@ -12,6 +12,7 @@ import { useCoverage } from './coverage';
 import { TitleBackdrop } from './title-backdrop';
 import './title-screen.css';
 import { SwitchPanel, type SwitchAccess, type SwitchContext } from './switch-panel';
+import { hubParent } from './switch-preferences';
 import { loadActions } from './switch-saves';
 import './switch-setup.css';
 
@@ -89,7 +90,8 @@ export function TitleScreen({
             },
             { id: 'new', label: 'New game', enabled: true, run: choose(newGame) },
             { id: 'load', label: 'Load game', enabled: !!newest && !!openGame, run: choose(() => setLoadFrom(0)) },
-            { id: 'quit', label: 'Quit', enabled: true, run: () => setStayed(!quit()) },
+            // In the hub the panel's own Exit to hub is the way out.
+            ...(hubParent() ? [] : [{ id: 'quit', label: 'Quit', enabled: true, run: () => setStayed(!quit()) }]),
           ],
   };
   const switchContext = useRef(context);

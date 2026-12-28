@@ -1,40 +1,46 @@
+# Deploys the switch version to GitHub Pages on each push to main. The whole suite must have passed on exactly the
+# commit deployed: a pull request's run counts, as main is fast-forwarded to it; with none, the suite runs here first.
 name: Switch fork Pages
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    if: github.repository == 'southernadd-cmyk/browsercol'
+  tested:
+    if: github.repository == 'southernadd-cmyk/browsercol' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/suite.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '.total_count > 0')
+          echo "Suite already passed on $GITHUB_SHA: $passed"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+  suite:
+    needs: tested
+    if: needs.tested.outputs.passed != 'true'
+    uses: ./.github/workflows/suite.yml
+  build:
+    needs: [tested, suite]
+    # A suite that was skipped, as it had passed before, does not hold the build up; one that failed does.
+    if: ${{ !cancelled() && needs.tested.result == 'success' && (needs.tested.outputs.passed == 'true' || needs.suite.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Engine tests
-        run: ./dev.sh -C engine gradle --console=plain test
-      - name: Build
-        run: ./dev.sh ./build.sh
-      - name: UI checks
-        run: ./dev.sh -C ui pnpm exec vp check
-      - name: UI tests
-        run: ./dev.sh -C ui pnpm exec vp test
-      - name: Browser play
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/play.ts
-      - name: Browser saves
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/saves.ts
       - name: Build release for deployment
-        if: github.repository == 'southernadd-cmyk/browsercol' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: ./dev.sh ./build.sh -Prelease
       - uses: actions/upload-pages-artifact@v5
-        if: github.repository == 'southernadd-cmyk/browsercol' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: dist
   deploy:
-    if: github.repository == 'southernadd-cmyk/browsercol' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     needs: build
     runs-on: ubuntu-24.04
     permissions:

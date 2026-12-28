@@ -1,79 +1,134 @@
 # The whole suite, as run locally before closing a ticket: Engine tests,
-# build.sh, vp check, vp test and the browser scripts. Started by hand from
-# the Actions tab (or `gh workflow run suite.yml`), on any branch, or by
-# ./ci.sh pushing a throwaway ci/<sha> branch.
+# build.sh, vp check, vp test and the browser scripts. Runs on every pull
+# request to main; started by hand from the Actions tab (or `gh workflow run
+# suite.yml`) on any branch, or by ./ci.sh pushing a throwaway ci/<sha> branch.
+#
+# The jobs run side by side: the site is built once and handed to the ones that
+# need it, and the long browser scripts have a job for each browser. A failed
+# job does not stop the others, to report every failure in one run.
 name: Suite
 
 on:
   workflow_dispatch:
+  workflow_call:
+  pull_request:
+    branches: [main]
   push:
     branches: ['ci/**']
 
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its run. Other runs never cancel each other.
+concurrency:
+  group: suite-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # The commit itself, not GitHub's merge of it into main: main is only ever fast-forwarded to it.
+  COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
 jobs:
-  suite:
+  engine:
+    name: Engine tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - run: ./dev.sh -C engine gradle --console=plain test
 
-      - name: Engine tests
-        run: ./dev.sh -C engine gradle --console=plain test
-
-      # Later steps run even if an earlier one failed, to report every
-      # failure in one run; those after the build need its dist/ and pnpm install.
-      - name: Build dist/
-        id: build
-        if: ${{ !cancelled() }}
-        run: ./dev.sh ./build.sh
-
-      - name: vp check
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: ./dev.sh -C ui pnpm exec vp check
-
-      - name: vp test
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: ./dev.sh -C ui pnpm exec vp test
-
-      - name: Relay check and tests
-        if: ${{ !cancelled() }}
-        run: |
+  relay:
+    name: Relay check and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - run: |
           ./dev.sh -C relay pnpm install --frozen-lockfile
           ./dev.sh -C relay pnpm exec vp check
           ./dev.sh -C relay pnpm exec vp test
 
-      - name: Browser smoke
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/smoke.ts
+  build:
+    name: Build dist/
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - run: ./dev.sh ./build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built
+          # The music is in dist/ already, and no UI test reads it.
+          path: |
+            dist
+            ui/generated
+            !ui/generated/public/audio
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
 
-      - name: Browser play
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/play.ts
+  ui:
+    name: UI check and tests
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: built
+      - run: ./dev.sh -C ui pnpm install --frozen-lockfile
+      - run: ./dev.sh -C ui pnpm exec vp check
+      - name: vp test
+        if: ${{ !cancelled() }}
+        run: ./dev.sh -C ui pnpm exec vp test
 
-      - name: Browser saves
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/saves.ts
-
-      - name: Browser debug
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/debug.ts
-
-      - name: Browser Europe
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/europe.ts
-
-      - name: Browser tileset
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/tileset.ts
-
-      - name: Browser looks (screenshot comparison)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEV_VARIANT=web ./dev.sh node ui/scripts/looks.ts
-
+  browser:
+    name: Browser ${{ matrix.script }} ${{ matrix.browser }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [smoke, play, saves]
+        browser: [chromium, firefox]
+        include:
+          # The short ones, each in the browsers it picks itself.
+          - script: debug europe
+          - script: tileset looks
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: built
+      - name: Run
+        env:
+          DEV_VARIANT: web
+          SCRIPTS: ${{ matrix.script }}
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          failed=0
+          for script in $SCRIPTS; do
+            echo "== $script"
+            ./dev.sh node "ui/scripts/$script.ts" ${BROWSER:+--browsers "$BROWSER"} || failed=1
+          done
+          exit $failed
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: screenshots
+          name: screenshots ${{ matrix.script }} ${{ matrix.browser || 'both' }}
           path: |
             .cache/*.png
             .cache/looks/*.png

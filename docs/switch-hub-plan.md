@@ -3,7 +3,7 @@
 ## Verified baseline
 - README: React/PixiJS UI, TeaVM FreeCol client/server, relative static build in dist/play, IndexedDB saves.
 - ui/package.json: existing UI and browser test infrastructure.
-- .github/workflows/suite.yml: manual or ci/** trigger, not ordinary PRs.
+- .github/workflows/suite.yml: every pull request to main, by hand, or a ci/** branch; its jobs run side by side.
 - .github/workflows/pages.yml: release tag workflow smoke checks upstream browsercol.com; do not use unchanged for fork deployment.
 - CLAUDE.md: full suite required before landing; fast-forward only.
 

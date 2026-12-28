@@ -30,7 +30,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import './theme.css';
 import './fonts.css';
 import './tokens.css';
-import { colopediaBefore, snapshotter, startPage, type ClientExports, type Scope, type ToWorker } from './channel';
+import {
+  colopediaBefore,
+  snapshotter,
+  startPage,
+  type ClientExports,
+  type Scope,
+  type ToWorker,
+  type ToPage,
+} from './channel';
 import {
   chosenRequest,
   DebugContext,
@@ -192,7 +200,7 @@ import { tabTitle } from './tab-title';
 import { ErrorBanner, addError, engineError, type GameError } from './errors';
 import { loading, type PartName } from './loading';
 import { mobileNotice } from './mobile-notice';
-import { loadModule } from './teavm';
+import { loadModule, withRetries } from './teavm';
 import { timingOn } from './timing';
 import { applyTheme } from './theme';
 import { registerServiceWorker, removeServiceWorker, syncThemeColor, updateFirst } from './install';
@@ -2026,10 +2034,41 @@ function showPanel() {
   renderSide();
 }
 
+/** The switch choices when the game could not start: with neither the title nor the map there would be none. */
+let retryRoot: Root | null = null;
+function offerRetry() {
+  if (!retryRoot) {
+    const host = document.createElement('div');
+    host.className = 'switch-start-failed';
+    document.body.append(host);
+    retryRoot = createRoot(host);
+  }
+  const context: SwitchContext = {
+    key: 'start-failed',
+    blocked: false,
+    prompt: 'The game could not start. Check the internet connection, then try again.',
+    actions: [{ id: 'retry', label: 'Try again', enabled: true, run: () => leavePage(location.search) }],
+  };
+  retryRoot.render(
+    switchMode && (
+      <SwitchPanel
+        context={context}
+        readContext={() => context}
+        access={switchAccess(offerRetry)}
+        close={() => {
+          disableSwitchMode();
+          offerRetry();
+        }}
+      />
+    ),
+  );
+}
+
 function show(status: string, extra: Record<string, unknown> = {}) {
   if (status === 'failed') {
     reportError('The game could not go on', describeError(extra.error));
     boot.fail('The game could not start');
+    if (!menuReady) offerRetry();
   }
   const state = { status, rules, preset, choice, nation, autoplay, renderer: map.renderer(), rounds, ...extra };
   if (status !== 'running') window.fcResult = state;
@@ -2721,7 +2760,7 @@ async function run() {
   boot.begin(startupParts());
   // Beside the page's own loading, so that looking for a new build costs little when there is none.
   const latest = latestFirst().catch(console.warn);
-  const bundle = (await (await fetch(dataUrl)).json()) as string[];
+  const bundle = await withRetries(async () => (await (await fetch(dataUrl)).json()) as string[]);
   const { data, language } = await withLanguage(bundle);
   boot.finish('data');
   const clientOptions = clientOptionsGroup(data);
@@ -2743,6 +2782,12 @@ async function run() {
   worker.addEventListener('messageerror', () =>
     reportError('The game server sent a message the page could not read', ''),
   );
+  // The server Engine may fail to load while the player is still on the start screen, before startPage listens.
+  let failedEarly = '';
+  const early = (e: MessageEvent<ToPage>) => {
+    if (e.data.k === 'event' && e.data.name === 'failed') failedEarly = e.data.detail;
+  };
+  worker.addEventListener('message', early);
   worker.postMessage({ k: 'data', data, language } satisfies ToWorker);
   void clientModule().catch(() => {}); // a failure is reported when the game asks for it
   await latest;
@@ -2753,6 +2798,8 @@ async function run() {
     : await chooseGame(data, language, missingNote);
   choice = chosen;
   const presetJson = preset ? await fetchPreset(preset) : chosen;
+  worker.removeEventListener('message', early);
+  if (failedEarly) return show('failed', { error: failedEarly });
   const client = startPage({
     worker,
     loadClient: clientModule,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { immediateScheduler } from './teavm';
+import { immediateScheduler, withRetries } from './teavm';
 
 type Async = { offer(i: unknown, fn: (i: unknown) => void, time: number): number; kill(id: number): void };
 const scheduler = () => {
@@ -47,5 +47,28 @@ describe('the Engine threads scheduler', () => {
     const a = scheduler();
     const ids = new Set([0, 0, 0].map(() => a.offer(null, () => {}, 0)));
     expect(ids.size).toBe(3);
+  });
+});
+
+describe('a download that breaks off', () => {
+  const failing = (times: number, error: Error) => {
+    let tries = 0;
+    const load = () => (++tries <= times ? Promise.reject(error) : Promise.resolve('loaded'));
+    return { load, tries: () => tries };
+  };
+
+  it('is tried again, a few times at most', async () => {
+    const twice = failing(2, new TypeError('network error'));
+    expect(await withRetries(twice.load, [0, 0, 0])).toBe('loaded');
+    expect(twice.tries()).toBe(3);
+    const always = failing(9, new TypeError('network error'));
+    await expect(withRetries(always.load, [0, 0, 0])).rejects.toThrow('network error');
+    expect(always.tries()).toBe(4);
+  });
+
+  it('is not tried again when the file itself is at fault', async () => {
+    const missing = failing(1, new Error('client.wasm gave 404'));
+    await expect(withRetries(missing.load, [0, 0, 0])).rejects.toThrow('404');
+    expect(missing.tries()).toBe(1);
   });
 });

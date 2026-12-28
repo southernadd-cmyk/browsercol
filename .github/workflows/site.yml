@@ -41,6 +41,8 @@ permissions:
 
 jobs:
   deploy:
+    # Not in the switch fork, whose site switch-pages.yml deploys: this would put a released build in its place.
+    if: github.repository != 'southernadd-cmyk/browsercol'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The one deploy at a time, across this workflow's runs: pushes, and pages.yml starting it for a new build.

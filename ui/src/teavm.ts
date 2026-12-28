@@ -83,6 +83,27 @@ export async function fetchBytes(
   return bytes;
 }
 
+/** How long to wait before each further try at a download that broke off. */
+const RETRY_MS = [1000, 3000, 8000];
+
+/**
+ * Do `load`, and again after a while if the connection broke: the Engines are large downloads, and one that was cut
+ * off on a poor network would end the game before it began. A TypeError is what fetch and a streamed compile give
+ * for a broken connection; a file that is missing or does not compile fails at once.
+ */
+export async function withRetries<T>(load: () => Promise<T>, waits: readonly number[] = RETRY_MS): Promise<T> {
+  for (const ms of waits) {
+    try {
+      return await load();
+    } catch (ex) {
+      if (!(ex instanceof TypeError)) throw ex;
+      console.warn(`a download broke off; again in ${ms} ms`, ex);
+      await new Promise((ok) => setTimeout(ok, ms));
+    }
+  }
+  return load();
+}
+
 /**
  * Load the module. With `onProgress` the page fetches the bytes itself to count them; without, TeaVM fetches
  * and compiles them as they stream.
@@ -93,8 +114,10 @@ export async function loadModule<T>(
   onProgress?: (loaded: number, total: number | null) => void,
 ): Promise<T> {
   await import(/* @vite-ignore */ runtimeUrl);
-  const teavm = await globalThis.TeaVM.wasmGC.load(onProgress ? await fetchBytes(wasmUrl, onProgress) : wasmUrl, {
-    installImports: immediateScheduler,
-  });
+  const teavm = await withRetries(async () =>
+    globalThis.TeaVM.wasmGC.load(onProgress ? await fetchBytes(wasmUrl, onProgress) : wasmUrl, {
+      installImports: immediateScheduler,
+    }),
+  );
   return teavm.exports as T;
 }

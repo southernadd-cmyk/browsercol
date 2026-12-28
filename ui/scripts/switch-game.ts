@@ -11,11 +11,12 @@ import { at, bestLand, label, same, type Tile } from './lands.ts';
 import { serveDist } from './serve-dist.ts';
 
 const PLAYER = 'c'.repeat(32);
+const CUT = 'the connection was cut, and Try again chosen';
 const MAX_TURNS = 20;
 const hubPage = (oneSwitch: boolean) => `<!doctype html><title>Hub</title><script>
   window.left = 0;
   window.awards = [];
-  window.NarbeScanManager = { getSettings: () => ({ autoScan: ${oneSwitch}, scanInterval: 1000 }) };
+  window.NarbeScanManager = { getSettings: () => ({ autoScan: ${oneSwitch}, scanInterval: 2000 }) };
   window.NarbeVoiceManager = { getSettings: () => ({ ttsEnabled: false }) };
   addEventListener('message', (e) => {
     const frame = document.querySelector('iframe');
@@ -53,7 +54,7 @@ async function switchGame(
   );
   await page.goto(new URL('/switch/', url).href);
   const renderer = page.context().browser()?.browserType().name() === 'firefox' ? '&renderer=canvas2d' : '';
-  const launch = async (): Promise<Frame> => {
+  const launch = async (first = 'new'): Promise<Frame> => {
     await page.evaluate((src) => {
       const frame = document.createElement('iframe');
       frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
@@ -63,10 +64,18 @@ async function switchGame(
     }, `${url}?hubProfile=${PLAYER}${renderer}`);
     const frame = await (await page.locator('iframe').elementHandle())?.contentFrame();
     if (!frame) throw new Error('the hub has no game frame');
-    await frame.waitForSelector('[data-switch-action=new]:not(:disabled)', { timeout: 300000 });
+    await frame.waitForSelector(`[data-switch-action=${first}]:not(:disabled)`, { timeout: 300000 });
     return frame;
   };
-  let game = await launch();
+  // A connection that is cut off as the page starts, and once more as the server Engine comes in (route below).
+  let cut: 'data' | 'server' | null = 'data';
+  await page.route(/\/(data|server)-[^/]*\.(json|wasm)$/, (route) => {
+    const server = route.request().url().endsWith('.wasm');
+    if (cut !== (server ? 'server' : 'data')) return route.fallback();
+    if (server) cut = null;
+    return route.abort('connectionreset');
+  });
+  let game = await launch('retry');
   let presses = 0;
   const press = async (key: 'Space' | 'Enter') => {
     presses++;
@@ -75,9 +84,18 @@ async function switchGame(
     await page.waitForTimeout(60);
   };
 
+  /** Ask the game's page; `gone` while it loads another, as Continue does. */
+  const asked = async <T>(gone: T, ask: () => T): Promise<T> => {
+    try {
+      return (await game.evaluate(ask)) as T;
+    } catch (e) {
+      if (!/context was destroyed|navigation/i.test(String(e))) throw e;
+      return gone;
+    }
+  };
   /** The choices that can be made now, and the question over them; none while the game works. */
   const read = () =>
-    game.evaluate(() => {
+    asked({ prompt: '', choices: [] as string[] }, () => {
       const panel = document.querySelector('.switch-panel');
       return {
         prompt: panel?.querySelector('[role=alert]')?.textContent ?? '',
@@ -87,7 +105,7 @@ async function switchGame(
       };
     });
   const lit = () =>
-    game.evaluate(() => document.querySelector<HTMLElement>('[data-scan-highlight=true]')?.dataset.switchAction);
+    asked(undefined, () => document.querySelector<HTMLElement>('[data-scan-highlight=true]')?.dataset.switchAction);
   /** Scan to a choice and select it. False if the panel changed meanwhile, as when the game asks something. */
   const pick = async (id: string): Promise<boolean> => {
     const until = Date.now() + 60000;
@@ -168,7 +186,12 @@ async function switchGame(
     await settle();
   };
 
+  cut = 'server';
+  if (!(await pick('retry'))) throw new Error('could not try again');
+  reached(CUT);
+
   for (const id of ['new', 'review', 'start']) await must(id);
+  if (cut) throw new Error('the server Engine was not cut off');
   await settle();
 
   reached('the first turn');
@@ -252,12 +275,16 @@ const played = await Promise.all(
         const started = Date.now();
         const browser = await launchBrowser(name);
         const page = await browser.newPage();
+        // Without the offline copy, which would stand in for the connection the script cuts.
+        await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'serviceWorker'));
         const errors = collectPageErrors(page);
         const seconds = () => `${Math.round((Date.now() - started) / 1000)} s`;
         try {
-          const line = await switchGame(page, server.url, oneSwitch, (stage) =>
-            console.log(`     ${what}: ${stage}, ${seconds()}`),
-          );
+          const line = await switchGame(page, server.url, oneSwitch, (stage) => {
+            // The errors until then are those of the connection the script cut.
+            if (stage === CUT) errors.length = 0;
+            console.log(`     ${what}: ${stage}, ${seconds()}`);
+          });
           console.log(
             `${errors.length ? 'FAIL' : 'ok  '} ${what}: ${line}, ${seconds()}${errors.length ? `: ${errors.join('; ')}` : ''}`,
           );

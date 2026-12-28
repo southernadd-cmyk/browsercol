@@ -29,6 +29,12 @@
     border-top: var(--border-thick) solid var(--switch-line);
     font: 16px / 1.3 var(--font);
   }
+  /* The game could not start: over the loading screen, which stays, as the banner is. */
+  .switch-start-failed {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: var(--z-error);
+  }
   /* The game dialog covers the viewport. Keep its switch answers above the backdrop. */
   .switch-panel[data-switch-dialog] {
     position: relative;

@@ -50,7 +50,7 @@ const USERS: Record<string, string[]> = {
   '--z-update': ['./update-prompt.css: .update-prompt'],
   '--z-loading': ['index.html: #loading'],
   '--z-mobile-notice': ['./mobile-notice.css: #mobile-notice'],
-  '--z-error': ['./errors.css: .error-banner'],
+  '--z-error': ['./errors.css: .error-banner', './switch-panel.css: .switch-start-failed'],
   '--z-log': ['./log.css: .modal:has(#log)'],
   '--z-feedback': ['./feedback.css: .modal:has(#feedback)'],
   '--z-tooltip': ['./colony-tips.css: .building-tip'],

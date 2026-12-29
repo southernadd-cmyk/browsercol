@@ -29,7 +29,44 @@ env:
   COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
+  changes:
+    name: Classify documentation changes
+    runs-on: ubuntu-24.04
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+      - id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'docs_only=false' >> "$GITHUB_OUTPUT"
+          # Manual, reusable and CI branch runs always execute the full suite.
+          [[ "$EVENT" == pull_request && -n "$BASE" ]] || exit 0
+          # Include both sides of renames; only ordinary Markdown additions/edits
+          # in docs/ qualify. Any uncertainty leaves the full suite enabled.
+          git diff --no-renames --name-status -z "$BASE...$COMMIT" > "$RUNNER_TEMP/changed-files"
+          count=0
+          while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+            [[ "$status" == A || "$status" == M ]] || exit 0
+            [[ "$path" == docs/*.md ]] || exit 0
+            [[ "$(git ls-tree "$COMMIT" -- "$path" | cut -d ' ' -f1)" == 100644 ]] || exit 0
+            count=$((count + 1))
+          done < "$RUNNER_TEMP/changed-files"
+          if (( count > 0 )); then
+            echo 'docs_only=true' >> "$GITHUB_OUTPUT"
+            echo 'Documentation-only PR; expensive jobs are skipped.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   engine:
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
     name: Engine tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -40,6 +77,8 @@ jobs:
       - run: ./dev.sh -C engine gradle --console=plain test
 
   relay:
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
     name: Relay check and tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -53,6 +92,8 @@ jobs:
           ./dev.sh -C relay pnpm exec vp test
 
   build:
+    needs: changes
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
     name: Build dist/
     runs-on: ubuntu-24.04
     timeout-minutes: 45

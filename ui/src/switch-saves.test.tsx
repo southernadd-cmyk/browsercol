@@ -94,6 +94,25 @@ describe('switch save labels and menus', () => {
     expect(rows.map((a) => a.label)).toEqual(['Back', '1. Dutch, turn 1 (1493)', '2. Dutch, turn 1 (1493)']);
   });
 
+  it('reviews independence before invoking the engine and keeps Back first', () => {
+    const run = { save: vi.fn(), saveAndExit: vi.fn(), leave: vi.fn(), back: vi.fn() };
+    const declaration = { review: vi.fn(), proceed: vi.fn() };
+    const page = { status: 'independence' } as const;
+    const open = gameActions({ status: 'ready' }, true, run, declaration);
+    open.find((a) => a.id === 'game-independence')!.run();
+    expect(declaration.review).toHaveBeenCalledTimes(1);
+    expect(gamePrompt(page)).toContain('war');
+    const choices = gameActions(page, true, run, declaration);
+    expect(choices.map((a) => a.id)).toEqual(['game-back', 'game-proceed']);
+    choices[0].run();
+    expect(run.back).toHaveBeenCalledTimes(1);
+    expect(declaration.proceed).not.toHaveBeenCalled();
+    expect(gameActions(page, false, run, declaration)).toHaveLength(1);
+    expect(gameActions(page, true, run)).toHaveLength(1);
+    choices[1].run();
+    expect(declaration.proceed).toHaveBeenCalledTimes(1);
+  });
+
   it('offers to leave without saving only after a save has failed', () => {
     const run = { save: vi.fn(), saveAndExit: vi.fn(), leave: vi.fn(), back: vi.fn() };
     const ids = (status: 'ready' | 'saved' | 'failed') => gameActions({ status }, true, run).map((a) => a.id);

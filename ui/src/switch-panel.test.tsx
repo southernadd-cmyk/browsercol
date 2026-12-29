@@ -97,6 +97,55 @@ describe('visible switch controls', () => {
     expect(screen.getByRole('status').textContent).toContain('Neutral');
   });
 
+  it('rejects a changed label before commit and resumes if the original choices return', () => {
+    const { run, update } = setup();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    const choice = { id: 'unit', enabled: true, run };
+    const end = { id: 'end', label: 'End turn', enabled: false, run };
+    update({ actions: [{ ...choice, label: 'Different unit' }, end] }, false);
+    press('Enter');
+    expect(run).not.toHaveBeenCalled();
+    update({ actions: [{ ...choice, label: 'Next unit' }, end] });
+    press('Enter');
+    expect(run).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    press('Enter');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a fresh manual step after a question changes with identical buttons', () => {
+    const { run, update } = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Use two switches' }));
+    update({ prompt: 'First unit?' });
+    press('Space');
+    update({ prompt: 'Second unit?' });
+    press('Enter');
+    expect(run).not.toHaveBeenCalled();
+    press('Space');
+    press('Enter');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a held select across a busy period until release and a new press', () => {
+    const { run, update } = setup();
+    update({ busy: true });
+    fireEvent.keyDown(window, { code: 'Enter' });
+    update({ busy: false });
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    fireEvent.keyDown(window, { code: 'Enter', repeat: true });
+    fireEvent.keyDown(window, { code: 'Enter' });
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.keyUp(window, { code: 'Enter' });
+    press('Enter');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('consumes both switches while a command settles and restarts neutral', () => {
     const { run, update } = setup();
     act(() => {

@@ -18,6 +18,18 @@ const labels: Record<Order, string> = {
   clearForest: 'Clear forest',
 };
 
+// Rank only actions already offered by the engine. Never infer a role from a translated unit name.
+export function preferredOrder(orders: readonly string[], vacant: boolean, offensive: boolean) {
+  if (orders.includes('assignRoute')) return null;
+  if (work.some((k) => orders.includes(k))) return 'tile-work';
+  if (offensive) {
+    if (orders.includes('fortify')) return 'order-fortify';
+    if (orders.includes('sentry')) return 'order-sentry';
+  }
+  if (vacant && orders.includes('buildColony')) return 'order-buildColony';
+  return null;
+}
+
 export type OrdersPage = {
   kind: 'orders';
   unit: string;
@@ -39,6 +51,7 @@ export function orderActions(
   navigate: (next: OrdersPage | null) => void,
   issue: (command: Command) => void,
   vacant: () => boolean,
+  offensive = false,
 ): SwitchAction[] {
   const allowed = (k: Order) => {
     const orders = available();
@@ -79,7 +92,7 @@ export function orderActions(
     },
   }));
   if (page.group === 'work') return [...choices, back({ ...group, group: 'unit' })];
-  return [
+  const actions = [
     ...choices,
     {
       id: 'tile-work',
@@ -89,4 +102,8 @@ export function orderActions(
     },
     back(null),
   ];
+  const first = preferredOrder(available() ?? [], vacant(), offensive);
+  const index = actions.findIndex((a) => a.enabled && a.id === first);
+  if (index > 0) actions.unshift(...actions.splice(index, 1));
+  return actions;
 }

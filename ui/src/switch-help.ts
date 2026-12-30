@@ -17,7 +17,7 @@ export const HELP: readonly { title: string; text: string }[] = [
   },
   {
     title: 'Found a colony',
-    text: 'Choose More orders, then Build colony. Pick a place by the sea, so ships can reach it.',
+    text: 'Choose More orders, then Found colony. Pick a place by the sea, so ships can reach it.',
   },
   {
     title: 'Give people work',

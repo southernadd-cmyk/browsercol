@@ -188,7 +188,7 @@ import { frontSays, orderNews, type OrderResult } from './switch-news';
 import { menuActions as turnMenu, turnActions } from './switch-turn';
 import { workerMenu } from './switch-workers';
 import { browseActions, describeBrowse, initialBrowse, type MapBrowse } from './switch-map';
-import { orderActions, orderPrompt, type OrdersPage } from './switch-orders';
+import { orderActions, orderPrompt, preferredOrder, type OrdersPage } from './switch-orders';
 import { canStep, movementActions, routeArrival, samePosition, selectionActions, unitChoices } from './switch-units';
 import { MinimapPanel } from './minimap-panel';
 import { MapOrders, hasTouch } from './map-orders';
@@ -1383,6 +1383,10 @@ function planSwitchRoute(unit: string, tile: Tile) {
   unitPage = { kind: 'route', unit, path: usable };
   dispatch({ k: 'preview', path: usable });
 }
+// BuildColonyAction can also join a settlement. Only offer founding on an unoccupied site.
+function vacantSite(tile: Tile) {
+  return lastMap !== null && !lastMap.settlements.some((s) => s.x === tile[0] && s.y === tile[1]);
+}
 function unitPageActions(): SwitchContext['actions'] {
   const page = unitPage;
   const m = lastMap;
@@ -1399,15 +1403,13 @@ function unitPageActions(): SwitchContext['actions'] {
       samePosition(view.active.tile, page.origin)
         ? side.orders
         : null;
-    // BuildColonyAction can also join a settlement. Only offer founding on an unoccupied site.
-    const vacant = () =>
-      lastMap !== null && !lastMap.settlements.some((s) => s.x === page.origin[0] && s.y === page.origin[1]);
     return orderActions(
       page,
       available,
       setUnitPage,
       (command) => switchOrder(() => runCommand(command), page.unit, command.k === 'buildColony'),
-      vacant,
+      () => vacantSite(page.origin),
+      activeUnitFacts(view)?.offensive,
     );
   }
   if (page.kind === 'move' || page.kind === 'diagonal') {
@@ -1440,6 +1442,7 @@ function unitPageActions(): SwitchContext['actions'] {
       {
         unit: !!active,
         europe: hasEurope(),
+        carrier: !!active && side.orders.includes('assignRoute'),
         lastPlace: !!place && !!active?.tile && !samePosition(active.tile, place),
       },
       {
@@ -1618,6 +1621,8 @@ function switchContext(): SwitchContext {
         unit: !!active,
         placed: !!active?.tile,
         canMove: canStep(unit, active?.tile),
+        preferOrders:
+          !!active?.tile && preferredOrder(side.orders, vacantSite(active.tile), !!unit?.offensive) !== null,
         canSkip: !!active?.tile && (side.orders?.includes('skip') ?? false),
         again: again?.label ?? null,
       },

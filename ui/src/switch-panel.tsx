@@ -43,7 +43,14 @@ type Props = {
 
 // A context key includes the current game turn and unit, as well as the enabled action set.
 function signature(context: SwitchContext) {
-  return JSON.stringify([context.key, context.blocked, !!context.busy, context.actions.map((a) => [a.id, a.enabled])]);
+  // A slot can keep its id while the choice or the question it answers changes.
+  return JSON.stringify([
+    context.key,
+    context.blocked,
+    !!context.busy,
+    context.prompt,
+    context.actions.map((a) => [a.id, a.enabled, a.label]),
+  ]);
 }
 
 const LEAVE = { prompt: 'Leave the game and go back to the hub?', run: () => void leaveForHub() };
@@ -113,7 +120,9 @@ export function SwitchPanel(props: Props) {
         const now = current.current;
         // React may not have committed a map/dialog update yet. Never run a stale choice.
         if (signature(now.readContext()) !== now.key) {
-          if (selected !== null) input.dispatch({ type: 'reset', count: 0 });
+          // A transient update may roll back without a new render. Keep the committed
+          // count and return to neutral so the next deliberate press can still scan.
+          if (selected !== null || next.index >= 0) input.dispatch({ type: 'reset', count: now.enabled.length });
           setState(createScanner(now.mode, 0));
           return;
         }
@@ -137,7 +146,7 @@ export function SwitchPanel(props: Props) {
       count: current.current.enabled.length,
       options: { spaceBrake: prefs.spaceBrake, parking: prefs.parking, loopsBeforeParking: prefs.loopsBeforeParking },
     });
-  }, [key, mode, prefs.spaceBrake, prefs.parking, prefs.loopsBeforeParking]);
+  }, [key, mode, enabled.length, prefs.spaceBrake, prefs.parking, prefs.loopsBeforeParking]);
   useLayoutEffect(() => {
     controller.current?.configure(prefs.scanInterval, prefs.inputSensitivity);
   }, [prefs.scanInterval, prefs.inputSensitivity]);

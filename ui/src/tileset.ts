@@ -66,6 +66,8 @@ export type PathStep = [number, number, number] | null;
 /** What FreeCol's InfoPanel shows of the active unit, and its way to its destination. */
 export interface ActiveUnit {
   id: string;
+  /** FreeCol's classification, absent from older snapshots. */
+  offensive?: boolean;
   label: string;
   /** Moves left, as FreeCol writes them, e.g. "1 2/3". */
   moves: string;

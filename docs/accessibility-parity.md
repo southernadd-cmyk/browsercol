@@ -98,7 +98,7 @@ Report keys to exercise individually in BC20 are `colony`, `labour`, `compactLab
 
 ### Reproducible scan costs
 
-From neutral with all four cardinal directions enabled, a movable placed unit, Skip enabled, no repeat and no speech or parking, the ordered first page starts Move, Skip, Go to, More orders. Count each page from neutral. These are calculated minima at a two-second interval. Automatic presses are Select only. Manual presses include Space and Enter. No engine, speech, reaction or animation time is included.
+From neutral with all four cardinal directions enabled, a movable placed unit, Skip enabled, no repeat and no speech or parking, the first page starts Move, Skip, Go to, More orders for carriers and units without a preferred order. BC22 swaps More orders and Go to when tile work, a combat unit’s defensive order or founding is prioritised. Count each page from neutral. These are calculated minima at a two-second interval. Automatic presses are Select only. Manual presses include Space and Enter. No engine, speech, reaction or animation time is included.
 
 | Target | Highlight steps by page | Manual presses | Automatic presses | Automatic wait |
 |---|---|---:|---:|---:|
@@ -106,7 +106,11 @@ From neutral with all four cardinal directions enabled, a movable placed unit, S
 | East | 1 + 2 | 5 | 2 | 6 s |
 | North-east if enabled | 1 + 5 + 1 | 10 | 3 | 14 s |
 | Skip | 2 | 3 | 1 | 4 s |
-| Fortify if Skip and Fortify enabled in orders | 4 + 2 | 8 | 2 | 12 s |
+| Fortify for an offensive non-carrier without tile work | 3 + 1 | 6 | 2 | 8 s |
+| Open Found colony review on a vacant site when prioritised | 3 + 1 | 6 | 2 | 8 s |
+| Confirm founding from the front page, including review | 3 + 1 + 2 | 9 | 3 | 12 s |
+| Open Work on tile for a pioneer with improvements available | 3 + 1 | 6 | 2 | 8 s |
+| Europe and trade for a carrier when Europe is available | 6 + 2 | 10 | 2 | 16 s |
 | Repeat on a subsequent move when available | 1 | 2 | 1 | 2 s |
 
 An enabled repeat adds one step before Move. Disabled choices are skipped. A full wrap includes a blank step. Recheck with live speech and parking before using these numbers as playtest results.

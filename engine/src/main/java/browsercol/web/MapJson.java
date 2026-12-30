@@ -80,7 +80,7 @@ import net.sf.freecol.common.util.Utils;
  *     stack (units on the tile), fade}, for the unit MapViewer shows in
  *     front;
  * <li>active: the active unit's tile, [x, y], or null;
- * <li>activeUnit: {id, label, moves, status (the panel's line under the
+ * <li>activeUnit: {id, label, moves, offensive, status (the panel's line under the
  *     label: "Moves: 1/3", or Europe's name in Europe), keys (the unit's
  *     picture), units: {name, keys} and goods: {name, amount, keys} per
  *     unit and goods aboard, path}, what FreeCol's InfoPanel shows of the
@@ -250,6 +250,7 @@ final class MapJson {
         return new Json().put("id", u.getId())
             .put("label", u.getDescription(Unit.UnitLabelType.FULL))
             .put("moves", u.getMovesAsString())
+            .put("offensive", u.isOffensiveUnit())
             .put("status", status)
             .putRaw("keys", unitKeyJson(u))
             .putRaw("units", Json.array(units))

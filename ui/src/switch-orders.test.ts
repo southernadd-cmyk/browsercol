@@ -5,7 +5,7 @@ import { createScanner, scan } from './switchScanner';
 
 const unit: OrdersPage = { kind: 'orders', unit: 'unit:1', origin: [3, 2], group: 'unit' };
 
-function setup(orders: string[], vacant = () => true) {
+function setup(orders: string[], vacant = () => true, offensive = false) {
   let page: OrdersPage | null = unit;
   let available: string[] | null = orders;
   const issued: Command[] = [];
@@ -18,6 +18,7 @@ function setup(orders: string[], vacant = () => true) {
       (next) => (page = next),
       (command) => issued.push(command),
       vacant,
+      offensive,
     );
   };
   return {
@@ -35,6 +36,29 @@ function setup(orders: string[], vacant = () => true) {
 }
 
 describe('switch unit orders', () => {
+  it('puts tile work or founding first without issuing a command or trusting engine list order', () => {
+    const orders = ['skip', 'fortify', 'sentry', 'buildColony'];
+    const settler = setup(orders);
+    expect(settler.enabled()[0]).toBe('order-buildColony');
+    settler.action('order-buildColony').run();
+    expect(settler.enabled()).toEqual(['orders-back', 'confirm-buildColony']);
+    expect(settler.issued).toEqual([]);
+    const pioneer = setup([...orders, 'plow']);
+    expect(pioneer.enabled()[0]).toBe('tile-work');
+    expect(setup(['plow', ...orders]).enabled()).toEqual(pioneer.enabled());
+    expect(setup(orders, () => false).enabled()[0]).toBe('order-skip');
+  });
+
+  it('favours available defensive orders for combat units and leaves carriers alone', () => {
+    const orders = ['skip', 'fortify', 'sentry', 'buildColony'];
+    const soldier = setup(orders, () => true, true);
+    expect(soldier.enabled()[0]).toBe('order-fortify');
+    soldier.change(['skip', 'sentry']);
+    expect(soldier.enabled()[0]).toBe('order-sentry');
+    const ship = setup(['skip', 'sentry', 'assignRoute'], () => true, true);
+    expect(ship.enabled()[0]).toBe('order-skip');
+  });
+
   it('requires a vacant site and a live founding order at confirmation', () => {
     let empty = true;
     const menu = setup(['buildColony'], () => empty);

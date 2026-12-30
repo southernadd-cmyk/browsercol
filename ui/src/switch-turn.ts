@@ -9,6 +9,7 @@ export interface TurnFacts {
   placed: boolean;
   canMove: boolean;
   canSkip: boolean;
+  preferOrders?: boolean;
   /** The last move again, as the move page words it; null when this unit has none to repeat. */
   again: string | null;
 }
@@ -25,12 +26,13 @@ export interface TurnRuns {
 
 export function turnActions(f: TurnFacts, run: TurnRuns): SwitchAction[] {
   const action = (id: string, label: string, enabled: boolean, go: () => void) => ({ id, label, enabled, run: go });
+  const goTo = action('go-to', 'Go to', f.ourTurn && f.placed, run.goTo);
+  const orders = action('unit-orders', 'More orders', f.ourTurn && f.placed, run.orders);
   return [
     ...(f.again === null ? [] : [action('keep-going', `Keep going: ${f.again}`, f.ourTurn && f.canMove, run.again)]),
     action('move-unit', 'Move', f.ourTurn && f.canMove, run.move),
     action('skip', 'Skip this unit', f.ourTurn && f.canSkip, run.skip),
-    action('go-to', 'Go to', f.ourTurn && f.placed, run.goTo),
-    action('unit-orders', 'More orders', f.ourTurn && f.placed, run.orders),
+    ...(f.preferOrders ? [orders, goTo] : [goTo, orders]),
     // With units still to move the game says how many, and asks.
     action('end', 'End turn', f.ourTurn, run.end),
     action('menu', 'Menu', f.ourTurn, run.menu),
@@ -40,6 +42,7 @@ export function turnActions(f: TurnFacts, run: TurnRuns): SwitchAction[] {
 export interface MenuFacts {
   unit: boolean;
   europe: boolean;
+  carrier?: boolean;
   /** Somewhere a unit was last sent, which the active one can go to as well. */
   lastPlace: boolean;
 }
@@ -57,11 +60,12 @@ export interface MenuRuns {
 
 export function menuActions(f: MenuFacts, run: MenuRuns): SwitchAction[] {
   const action = (id: string, label: string, enabled: boolean, go: () => void) => ({ id, label, enabled, run: go });
+  const next = action('next', 'Next unit', f.unit, run.next);
+  const map = action('map', 'Explore map', true, run.map);
+  const europe = action('europe', 'Europe and trade', f.europe, run.europe);
   return [
     action('menu-back', 'Back', true, run.back),
-    action('next', 'Next unit', f.unit, run.next),
-    action('map', 'Explore map', true, run.map),
-    action('europe', 'Europe and trade', f.europe, run.europe),
+    ...(f.carrier && f.europe ? [europe, next, map] : [next, map, europe]),
     ...(f.lastPlace ? [action('last-place', 'Go to the last place', true, run.lastPlace)] : []),
     action('centre', 'Centre on unit', f.unit, run.centre),
     action('game', 'Game menu', true, run.game),

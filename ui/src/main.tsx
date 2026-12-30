@@ -1578,12 +1578,27 @@ function switchContext(): SwitchContext {
     return { key: JSON.stringify([...key, mapBrowse, view.zoom]), blocked, busy: switchBusy, say, actions };
   }
   if (gamePage) {
-    const actions = gameActions(gamePage, ourTurn, {
-      save: () => switchSave(false),
-      saveAndExit: () => switchSave(true),
-      leave: returnToMain,
-      back: () => setGamePage(null),
-    });
+    const reviewing = gamePage.status === 'independence';
+    const actions = gameActions(
+      gamePage,
+      ourTurn,
+      {
+        save: () => switchSave(false),
+        saveAndExit: () => switchSave(true),
+        leave: returnToMain,
+        back: () => setGamePage(reviewing ? { status: 'ready' } : null),
+      },
+      canDeclare()
+        ? {
+            review: () => setGamePage({ status: 'independence' }),
+            proceed: () => {
+              if (gamePage?.status !== 'independence' || !menuReady || !lastTurn?.ourTurn || !canDeclare()) return;
+              setGamePage(null);
+              runCommand({ k: 'declareIndependence' });
+            },
+          }
+        : undefined,
+    );
     return {
       key: JSON.stringify([...key, gamePage]),
       blocked,

@@ -61,7 +61,7 @@ export function loadActions(
 }
 
 /** The Game menu during play, and how the save asked for from it went. */
-export type GamePage = { status: 'ready' | 'saving' | 'saved' | 'failed' };
+export type GamePage = { status: 'ready' | 'saving' | 'saved' | 'failed' | 'independence' };
 
 /** Leaving for the hub with play that no save holds: it is saved first. The game saves only on the player's turn. */
 export type LeavePage = { status: 'saving' | 'failed' | 'waiting' };
@@ -92,7 +92,9 @@ export function leaveActions(
 export function gamePrompt(page: GamePage): string {
   switch (page.status) {
     case 'ready':
-      return 'Save your game, or save it and go back to the title.';
+      return 'Game menu. Choose an action or go back to the map.';
+    case 'independence':
+      return 'Declaring independence means war with the Crown. Check support and review your new nation’s names?';
     case 'saving':
       return 'Saving your game.';
     case 'saved':
@@ -106,7 +108,16 @@ export function gameActions(
   page: GamePage,
   ready: boolean,
   run: { save: () => void; saveAndExit: () => void; leave: () => void; back: () => void },
+  independence?: { review: () => void; proceed: () => void },
 ): SwitchAction[] {
+  if (page.status === 'independence') {
+    return [
+      { id: 'game-back', label: 'Back', enabled: true, run: run.back },
+      ...(ready && independence
+        ? [{ id: 'game-proceed', label: 'Check support', enabled: true, run: independence.proceed }]
+        : []),
+    ];
+  }
   return [
     { id: 'game-back', label: 'Back', enabled: true, run: run.back },
     {
@@ -116,6 +127,9 @@ export function gameActions(
       run: run.save,
     },
     { id: 'game-exit', label: 'Save and return to title', enabled: ready, run: run.saveAndExit },
+    ...(ready && independence && (page.status === 'ready' || page.status === 'saved')
+      ? [{ id: 'game-independence', label: 'Declare independence', enabled: true, run: independence.review }]
+      : []),
     // Only once a save has failed: a full browser must not trap the player in the game.
     ...(page.status === 'failed'
       ? [{ id: 'game-leave', label: 'Return to title without saving', enabled: true, run: run.leave }]
